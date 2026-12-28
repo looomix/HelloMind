@@ -16,11 +16,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -152,9 +155,10 @@ fun AboutDialog(state: com.hellomind.app.state.EditorState) {
     if (!state.showAbout) return
     Dialog(onDismissRequest = { state.showAbout = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
-            Modifier.width(460.dp).clip(RoundedCornerShape(26.dp))
+            Modifier.fillMaxWidth(0.92f).widthIn(max = 460.dp).clip(RoundedCornerShape(26.dp))
                 .background(MaterialTheme.colorScheme.surface)
                 .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), RoundedCornerShape(26.dp))
+                .verticalScroll(rememberScrollState())
                 .padding(28.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -176,21 +180,17 @@ fun AboutDialog(state: com.hellomind.app.state.EditorState) {
                 AboutValueRow(
                     label = "GitHub 仓库",
                     value = APP_REPO_URL,
-                    copyable = false,
-                    onCopy = { state.toast("已复制：$APP_REPO_URL") },
-                    onOpen = {
-                        if (!openUrl(APP_REPO_URL)) state.toast("已复制仓库地址：$APP_REPO_URL")
-                    }
+                    url = APP_REPO_URL,
+                    primaryLabel = "打开",
+                    state = state
                 )
                 Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)))
                 AboutValueRow(
                     label = "联系邮箱",
                     value = APP_CONTACT_EMAIL,
-                    copyable = true,
-                    onCopy = { state.toast("已复制邮箱：$APP_CONTACT_EMAIL") },
-                    onOpen = {
-                        if (!openUrl("mailto:$APP_CONTACT_EMAIL")) state.toast("未找到邮件程序，请手动复制：$APP_CONTACT_EMAIL")
-                    }
+                    url = "mailto:$APP_CONTACT_EMAIL",
+                    primaryLabel = "复制",
+                    state = state
                 )
             }
             VSpace(12.dp)
@@ -221,15 +221,25 @@ fun AboutDialog(state: com.hellomind.app.state.EditorState) {
 private fun AboutValueRow(
     label: String,
     value: String,
-    copyable: Boolean,
-    onCopy: () -> Unit,
-    onOpen: () -> Unit
+    url: String,
+    primaryLabel: String,
+    state: com.hellomind.app.state.EditorState
 ) {
     val clipboard = LocalClipboardManager.current
+    fun copyValue() {
+        clipboard.setText(AnnotatedString(value))
+        state.toast("已复制：$value")
+    }
+    fun openValue() {
+        if (!openUrl(url)) {
+            copyValue()
+            state.toast("未能打开 ${if (url.startsWith("mailto:")) "邮件程序" else "浏览器"}，已复制：$value")
+        }
+    }
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable {
             clipboard.setText(AnnotatedString(value))
-            onOpen()
+            openValue()
         }.padding(vertical = 6.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -240,14 +250,9 @@ private fun AboutValueRow(
                 textDecoration = TextDecoration.Underline, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
-        if (copyable) {
-            ToolButton("复制", onClick = {
-                clipboard.setText(AnnotatedString(value))
-                onCopy()
-            })
-        } else {
-            ToolButton("打开", onClick = onOpen)
-        }
+        ToolButton(primaryLabel, onClick = {
+            if (primaryLabel == "复制") copyValue() else openValue()
+        })
     }
 }
 

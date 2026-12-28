@@ -42,7 +42,6 @@ import com.hellomind.app.model.countVisible
 import com.hellomind.app.model.filterVisible
 import com.hellomind.app.platform.platformName
 import com.hellomind.app.state.EditorState
-import kotlinx.coroutines.delay
 
 @Composable
 fun EditorScreen(
@@ -81,7 +80,7 @@ fun EditorScreen(
 
         Column(Modifier.fillMaxSize()) {
             EditorTopBar(
-                state = state, compact = compact,
+                state = state, compact = compact, singlePanel = singlePanel,
                 onHome = onHome, onNew = onNew, onOpen = onOpen, onSave = onSave,
                 onImport = onImport, onRename = onRename, onExport = onExport,
                 onSearchSubmit = onSearchSubmit
@@ -136,22 +135,7 @@ fun EditorScreen(
                     }
                 }
 
-                // toast
-                val toastMsg = state.toast
-                if (toastMsg != null) {
-                    LaunchedEffect(toastMsg) {
-                        delay(2200)
-                        if (state.toast == toastMsg) state.toast = null
-                    }
-                    Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 56.dp)) {
-                        Box(
-                            Modifier.clip(RoundedCornerShape(12.dp)).background(Brand.Ink.copy(alpha = 0.92f))
-                                .padding(horizontal = 16.dp, vertical = 9.dp)
-                        ) {
-                            Text(toastMsg, color = androidx.compose.ui.graphics.Color.White, fontSize = 12.5.sp)
-                        }
-                    }
-                }
+                // toast is hosted once at the app root (App.kt) so it also shows on the home screen.
             }
             StatusBar(state, searchMatches.size, showHints = !compact && platformName() != "Android")
         }
@@ -176,6 +160,7 @@ private fun QuickAddBar(state: EditorState, modifier: Modifier = Modifier) {
 private fun EditorTopBar(
     state: EditorState,
     compact: Boolean,
+    singlePanel: Boolean,
     onHome: () -> Unit,
     onNew: () -> Unit,
     onOpen: () -> Unit,
@@ -189,12 +174,12 @@ private fun EditorTopBar(
     val toggleOutline: () -> Unit = {
         val v = !state.showOutline
         state.showOutline = v
-        if (v && compact) state.showInspector = false
+        if (v && singlePanel) state.showInspector = false
     }
     val toggleInspector: () -> Unit = {
         val v = !state.showInspector
         state.showInspector = v
-        if (v && compact) state.showOutline = false
+        if (v && singlePanel) state.showOutline = false
     }
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
         Row(
