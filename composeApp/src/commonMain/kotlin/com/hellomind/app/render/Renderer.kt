@@ -388,7 +388,7 @@ private fun DrawScope.drawNode(n: MapNode, theme: MindTheme, measurer: TextMeasu
 
     // task bar
     n.task?.let { task ->
-        val barW = max(60f, min(n.w - 32f, if (isTable) n.w - 32f else n.w - 28f))
+        val barW = max(24f, n.w - if (isTable) 32f else 28f).coerceAtMost((n.w - 8f).coerceAtLeast(8f))
         val barX = if (textAlignCenter) n.x + (n.w - barW) / 2f else n.x + padLeft
         val barY = ty + 5f
         val bc = theme.branchColor(if (n.branch < 0) 0 else n.branch).toColor()
