@@ -26,17 +26,22 @@ import com.hellomind.app.model.findById
 import com.hellomind.app.model.findParentOf
 import com.hellomind.app.model.indexOfChild
 import com.hellomind.app.model.insertAfter
+import com.hellomind.app.model.mapAll
 import com.hellomind.app.model.moveBy
 import com.hellomind.app.model.pruneDanglingRelations
 import com.hellomind.app.model.removeById
 import com.hellomind.app.model.updateById
 import com.hellomind.app.model.updateRoot
+import com.hellomind.app.platform.AppStorage
 import com.hellomind.app.platform.nowMillis
 import com.hellomind.app.platform.platformName
 
 enum class Screen { HOME, EDITOR }
 
-class EditorState {
+class EditorState(
+    /** Tests can turn this off so panel shortcuts never touch the real user prefs file. */
+    private val persistEnabled: Boolean = true
+) {
     var doc by mutableStateOf(MindMapDoc(sheets = listOf(blankSheet())))
         private set
     var sheetIndex by mutableStateOf(0)
@@ -48,8 +53,34 @@ class EditorState {
     var screen by mutableStateOf(Screen.HOME)
     var showTemplates by mutableStateOf(false)
     var showAbout by mutableStateOf(false)
-    var showOutline by mutableStateOf(platformName() != "Android")
-    var showInspector by mutableStateOf(platformName() != "Android")
+
+    private val storedPrefs: UiPrefs? =
+        if (!persistEnabled) null
+        else runCatching { AppStorage.readPrefs()?.let { UiPrefsCodec.decode(it) } }.getOrNull()
+
+    var showOutline by mutableStateOf(storedPrefs?.showOutline ?: (platformName() != "Android"))
+    var showInspector by mutableStateOf(storedPrefs?.showInspector ?: (platformName() != "Android"))
+    var outlineWidthDp by mutableStateOf((storedPrefs?.outlineWidthDp ?: DEFAULT_OUTLINE_DP).coerceIn(MIN_PANEL_DP, MAX_PANEL_DP))
+    var inspectorWidthDp by mutableStateOf((storedPrefs?.inspectorWidthDp ?: DEFAULT_INSPECTOR_DP).coerceIn(MIN_PANEL_DP, MAX_PANEL_DP))
+    var lastExportExt by mutableStateOf(storedPrefs?.lastExportExt)
+
+    /** Mirrors the editor's narrow-window layout flag so shortcuts and toggles agree with the UI. */
+    var narrowWindow by mutableStateOf(false)
+    /** Layout auto-collapsed the inspector because the window became narrow; restore it when it widens. */
+    var autoClosedInspector by mutableStateOf(false)
+    /** Panel visibility saved while focus mode hides both panels (null = not in focus mode). */
+    var focusModeRestore: Pair<Boolean, Boolean>? = null
+    /** Epoch millis of the last successful save / open; shown in the title status pill. */
+    var savedAt by mutableStateOf<Long?>(null)
+
+    var searchFocusToken by mutableStateOf(0)
+    var zoomInToken by mutableStateOf(0)
+    var zoomOutToken by mutableStateOf(0)
+    var zoomResetToken by mutableStateOf(0)
+    var focusSelectedToken by mutableStateOf(0)
+    /** True while the canvas has had no pointer activity for a couple of seconds (floating chrome fades). */
+    var canvasIdle by mutableStateOf(false)
+
     var searchQuery by mutableStateOf("")
     var toast by mutableStateOf<String?>(null)
     var fitToken by mutableStateOf(0)
@@ -73,6 +104,8 @@ class EditorState {
     val selected: Topic? get() = selectedId?.let { sheet.root.findById(it) }
     val canUndo: Boolean get() = undoStack.isNotEmpty()
     val canRedo: Boolean get() = redoStack.isNotEmpty()
+    /** True only when the current document has a real saved/opened file behind it (a new blank map has none). */
+    val savedToFile: Boolean get() = !dirty && (fileName != null || savedAt != null)
 
     init {
         val s = blankSheet()
@@ -85,6 +118,110 @@ class EditorState {
 
     fun onInputFocus(focused: Boolean) {
         inputFocusCount = (inputFocusCount + if (focused) 1 else -1).coerceAtLeast(0)
+    }
+
+    // ------------------------------------------------------------------ side panels / UI prefs
+
+    fun persistPrefs() {
+        if (!persistEnabled) return
+        val restore = focusModeRestore
+        val p = UiPrefs(
+            showOutline = restore?.first ?: showOutline,
+            showInspector = restore?.second ?: showInspector,
+            outlineWidthDp = outlineWidthDp,
+            inspectorWidthDp = inspectorWidthDp,
+            lastExportExt = lastExportExt
+        )
+        runCatching { AppStorage.writePrefs(UiPrefsCodec.encode(p)) }
+    }
+
+    /** Manual toggle from the top bar or shortcut. Leaves focus mode if it was active. */
+    fun toggleOutlinePanel() {
+        val v = !showOutline
+        showOutline = v
+        autoClosedInspector = false
+        focusModeRestore = null
+        if (v && narrowWindow) showInspector = false
+        persistPrefs()
+    }
+
+    fun toggleInspectorPanel() {
+        val v = !showInspector
+        showInspector = v
+        focusModeRestore = null
+        if (v) {
+            autoClosedInspector = false
+            if (narrowWindow) showOutline = false
+        }
+        persistPrefs()
+    }
+
+    fun showOutlinePanel() {
+        if (!showOutline) {
+            showOutline = true
+            autoClosedInspector = false
+            focusModeRestore = null
+            if (narrowWindow) showInspector = false
+            persistPrefs()
+        }
+    }
+
+    fun hideOutlinePanel() {
+        if (showOutline) {
+            showOutline = false
+            autoClosedInspector = false
+            focusModeRestore = null
+            persistPrefs()
+        }
+    }
+
+    fun showInspectorPanel() {
+        if (!showInspector) {
+            showInspector = true
+            autoClosedInspector = false
+            focusModeRestore = null
+            if (narrowWindow) showOutline = false
+            persistPrefs()
+        }
+    }
+
+    fun hideInspectorPanel() {
+        if (showInspector) {
+            showInspector = false
+            focusModeRestore = null
+            persistPrefs()
+        }
+    }
+
+    /** F9: hide both side panels for a distraction-free canvas, or restore the previous combination. */
+    fun toggleFocusMode() {
+        val anyShown = showOutline || showInspector
+        if (anyShown) {
+            focusModeRestore = showOutline to showInspector
+            showOutline = false
+            showInspector = false
+            // Do not let a narrow-window auto-collapse pop the inspector back open while in focus mode.
+            autoClosedInspector = false
+            toast("已进入专注模式（F9 恢复面板）")
+        } else {
+            val (o, i) = focusModeRestore ?: (true to true)
+            showOutline = o
+            showInspector = if (narrowWindow && o) false else i
+            focusModeRestore = null
+            toast("已恢复面板")
+        }
+        persistPrefs()
+    }
+
+    fun noteExported(ext: String) {
+        lastExportExt = ext
+        persistPrefs()
+    }
+
+    fun requestSearchFocus() { searchFocusToken++ }
+
+    fun requestFocusSelected() {
+        if (selectedId != null) focusSelectedToken++
     }
 
     // ------------------------------------------------------------------ history
@@ -159,6 +296,7 @@ class EditorState {
         sheetIndex = 0
         fileName = null
         dirty = false
+        savedAt = null
         undoStack.clear()
         redoStack.clear()
         lastCoalesceKey = null
@@ -176,6 +314,7 @@ class EditorState {
         sheetIndex = 0
         fileName = null
         dirty = true
+        savedAt = null
         undoStack.clear()
         redoStack.clear()
         lastCoalesceKey = null
@@ -193,6 +332,7 @@ class EditorState {
         sheetIndex = 0
         fileName = name
         dirty = false
+        savedAt = nowMillis()
         undoStack.clear()
         redoStack.clear()
         lastCoalesceKey = null
@@ -212,6 +352,7 @@ class EditorState {
         sheetIndex = 0
         fileName = null
         dirty = true
+        savedAt = null
         undoStack.clear()
         redoStack.clear()
         lastCoalesceKey = null
@@ -235,6 +376,7 @@ class EditorState {
         sheetIndex = 0
         fileName = null
         dirty = false
+        savedAt = null
         undoStack.clear()
         redoStack.clear()
         lastCoalesceKey = null
@@ -249,6 +391,7 @@ class EditorState {
         fileName = name
         savedDoc = doc
         dirty = false
+        savedAt = nowMillis()
         lastCoalesceKey = null
         toast("已保存：$name")
     }
@@ -475,12 +618,46 @@ class EditorState {
         edit { s -> s.copy(summaries = s.summaries + Summary(Ids.next("sm"), childIds, "概要")) }
     }
 
-    fun beginSearchJump(matches: List<String>) {
+    /** Inline rename from the outline panel (double-click). No-op when unchanged. */
+    fun renameTopic(id: String, title: String) {
+        flushEdit()
+        val t = title.trim().ifEmpty { "未命名" }
+        val cur = sheet.root.findById(id) ?: return
+        if (cur.title == t) return
+        lastCoalesceKey = null
+        editTree { root -> root.updateById(id) { it.copy(title = t) } }
+    }
+
+    /**
+     * Collapse or expand every branch in one undoable step. The root itself always stays
+     * expanded so the map never becomes a single unexplainable stub.
+     */
+    fun setAllCollapsed(collapsed: Boolean) {
+        flushEdit()
+        val oldRoot = sheet.root
+        val newRoot = oldRoot.mapAll { t ->
+            when {
+                t.id == oldRoot.id -> if (t.collapsed) t.copy(collapsed = false) else t
+                collapsed && t.children.isNotEmpty() -> if (t.collapsed) t else t.copy(collapsed = true)
+                !collapsed && t.collapsed -> t.copy(collapsed = false)
+                else -> t
+            }
+        }
+        if (newRoot == oldRoot) return
+        lastCoalesceKey = null
+        edit { s -> s.copy(root = newRoot) }
+    }
+
+    fun beginSearchJump(matches: List<String>, forward: Boolean = true) {
         flushEdit()
         if (matches.isEmpty()) return
         val cur = selectedId
         val idx = matches.indexOf(cur)
-        val next = matches[(idx + 1) % matches.size]
+        val next = when {
+            idx < 0 -> if (forward) matches.first() else matches.last()
+            forward -> matches[(idx + 1) % matches.size]
+            else -> matches[(idx + matches.size - 1) % matches.size]
+        }
         selectedId = next
         editingId = null
         focusId = next
@@ -491,5 +668,9 @@ class EditorState {
 
     companion object {
         const val MAX_HISTORY = 120
+        const val DEFAULT_OUTLINE_DP = 256f
+        const val DEFAULT_INSPECTOR_DP = 308f
+        const val MIN_PANEL_DP = 190f
+        const val MAX_PANEL_DP = 520f
     }
 }
