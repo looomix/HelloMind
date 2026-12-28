@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -32,11 +31,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.hellomind.app.layout.MapLayoutEngine
 import com.hellomind.app.model.TemplateInfo
 import com.hellomind.app.model.Templates
 import com.hellomind.app.model.Themes
-import com.hellomind.app.model.toColor
 import com.hellomind.app.render.drawMapThumbnail
 import com.hellomind.app.state.EditorState
 
@@ -45,7 +42,8 @@ fun HomeScreen(
     state: EditorState,
     onNew: () -> Unit,
     onOpen: () -> Unit,
-    onImport: () -> Unit
+    onImport: () -> Unit,
+    onTemplate: (TemplateInfo) -> Unit
 ) {
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val narrow = maxWidth < 760.dp
@@ -146,11 +144,13 @@ fun HomeScreen(
                 ToolButton("查看全部 ${Templates.all.size} 套 →", onClick = { state.showTemplates = true }, accent = Brand.Indigo)
             }
             VSpace(12.dp)
+            // Render the first couple of rows eagerly and the rest in a lazy grid to keep the
+            // first frame light.
             Column(Modifier.fillMaxWidth().padding(horizontal = 26.dp)) {
                 Templates.all.chunked(gridCols).forEach { row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         row.forEach { t: TemplateInfo ->
-                            TemplateCard(t, modifier = Modifier.weight(1f)) { state.fromTemplate(t) }
+                            TemplateCard(t, modifier = Modifier.weight(1f)) { onTemplate(t) }
                         }
                         repeat(gridCols - row.size) { Spacer(Modifier.weight(1f)) }
                     }
@@ -159,14 +159,31 @@ fun HomeScreen(
             }
 
             // ------------- footer -------------
-            Box(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 22.dp), contentAlignment = Alignment.Center) {
+            Column(
+                Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
                 Text(
-                    "HelloMind · Apache-2.0 开源许可 · 无账号 · 无广告 · 完全离线 · github.com/looomix/HelloMind",
+                    "HelloMind · Apache-2.0 开源许可 · 无账号 · 无广告 · 完全离线",
                     fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                VSpace(4.dp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    FooterLink(APP_REPO_URL) {}
+                    Text("  ·  ", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FooterLink(APP_CONTACT_EMAIL) { state.showAbout = true }
+                }
             }
         }
     }
+}
+
+@Composable
+private fun FooterLink(text: String, onClick: () -> Unit) {
+    Text(
+        text, fontSize = 11.sp, color = Brand.Indigo,
+        modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onClick() }.padding(horizontal = 3.dp, vertical = 4.dp)
+    )
 }
 
 @Composable
@@ -195,21 +212,21 @@ private fun HeroText(state: EditorState, onNew: () -> Unit, onOpen: () -> Unit, 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White)
-                    .clickable { onNew() }.padding(horizontal = 18.dp, vertical = 11.dp)
+                    .clickable { onNew() }.padding(horizontal = 18.dp, vertical = 12.dp)
             ) {
                 Text("＋ 新建空白导图", color = Brand.IndigoDeep, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
             Box(
                 Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.16f))
                     .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                    .clickable { onOpen() }.padding(horizontal = 16.dp, vertical = 11.dp)
+                    .clickable { onOpen() }.padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
                 Text("打开文件", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
             Box(
                 Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.16f))
                     .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                    .clickable { state.showTemplates = true }.padding(horizontal = 16.dp, vertical = 11.dp)
+                    .clickable { state.showTemplates = true }.padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
                 Text("浏览模板", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
@@ -230,7 +247,7 @@ private fun HeroText(state: EditorState, onNew: () -> Unit, onOpen: () -> Unit, 
 @Composable
 private fun HeroPreview(modifier: Modifier = Modifier) {
     val sheet = remember { Templates.showcase() }
-    val layout = remember { MapLayoutEngine.layout(sheet) }
+    val layout = remember { TemplatePreviewCache.showcaseLayout }
     val theme = remember { Themes.byId(sheet.themeId) }
     val measurer = rememberTextMeasurer()
     Box(
