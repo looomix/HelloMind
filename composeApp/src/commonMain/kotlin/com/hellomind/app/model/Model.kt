@@ -242,6 +242,17 @@ fun Topic.flattenVisible(): List<Pair<Topic, Int>> {
     return out
 }
 
+/** Ids of visible topics matching [predicate], in pre-order — one traversal instead of one per match. */
+fun Topic.filterVisible(predicate: (Topic) -> Boolean): List<String> {
+    val out = mutableListOf<String>()
+    fun walk(t: Topic) {
+        if (predicate(t)) out.add(t.id)
+        if (!t.collapsed) t.children.forEach(::walk)
+    }
+    walk(this)
+    return out
+}
+
 /** Find the nearest sibling of [id] in the given direction among visible nodes (pre-order). */
 fun Topic.nextVisible(id: String, step: Int): Topic? {
     val flat = flattenVisible()
