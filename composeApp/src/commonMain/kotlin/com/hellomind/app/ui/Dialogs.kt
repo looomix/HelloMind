@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,8 +19,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,26 +35,43 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.hellomind.app.AppController
+import com.hellomind.app.layout.MapLayout
 import com.hellomind.app.layout.MapLayoutEngine
 import com.hellomind.app.model.TemplateInfo
 import com.hellomind.app.model.Templates
 import com.hellomind.app.model.Themes
 import com.hellomind.app.model.toColor
+import com.hellomind.app.platform.openUrl
 import com.hellomind.app.render.drawMapThumbnail
-import com.hellomind.app.state.EditorState
+
+const val APP_REPO_URL = "https://github.com/looomix/HelloMind"
+const val APP_CONTACT_EMAIL = "wu011111@gmail.com"
+
+/** Template previews are static; lay them out once per process instead of on every recomposition. */
+object TemplatePreviewCache {
+    private val layouts: Map<String, MapLayout> by lazy {
+        Templates.all.associate { it.id to MapLayoutEngine.layout(it.build()) }
+    }
+
+    fun layoutOf(t: TemplateInfo): MapLayout = layouts[t.id] ?: MapLayoutEngine.layout(t.build())
+
+    val showcaseLayout: MapLayout by lazy { MapLayoutEngine.layout(Templates.showcase()) }
+}
 
 @Composable
 fun TemplateCard(template: TemplateInfo, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val layout = remember(template.id) { MapLayoutEngine.layout(template.build()) }
+    val layout = remember(template.id) { TemplatePreviewCache.layoutOf(template) }
     val theme = Themes.byId(template.themeId)
     val measurer = rememberTextMeasurer()
     SoftCard(modifier, padding = PaddingValues(0.dp), onClick = onClick) {
@@ -92,7 +108,7 @@ fun TemplateCard(template: TemplateInfo, modifier: Modifier = Modifier, onClick:
 }
 
 @Composable
-fun TemplatePickerDialog(state: EditorState) {
+fun TemplatePickerDialog(state: com.hellomind.app.state.EditorState, onPick: (TemplateInfo) -> Unit) {
     if (!state.showTemplates) return
     Dialog(
         onDismissRequest = { state.showTemplates = false },
@@ -124,7 +140,7 @@ fun TemplatePickerDialog(state: EditorState) {
                 contentPadding = PaddingValues(bottom = 20.dp)
             ) {
                 items(Templates.all, key = { it.id }) { t ->
-                    TemplateCard(t, modifier = Modifier.fillMaxWidth()) { state.fromTemplate(t) }
+                    TemplateCard(t, modifier = Modifier.fillMaxWidth()) { onPick(t) }
                 }
             }
         }
@@ -132,11 +148,11 @@ fun TemplatePickerDialog(state: EditorState) {
 }
 
 @Composable
-fun AboutDialog(state: EditorState) {
+fun AboutDialog(state: com.hellomind.app.state.EditorState) {
     if (!state.showAbout) return
     Dialog(onDismissRequest = { state.showAbout = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
-            Modifier.width(440.dp).clip(RoundedCornerShape(26.dp))
+            Modifier.width(460.dp).clip(RoundedCornerShape(26.dp))
                 .background(MaterialTheme.colorScheme.surface)
                 .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), RoundedCornerShape(26.dp))
                 .padding(28.dp),
@@ -151,14 +167,39 @@ fun AboutDialog(state: EditorState) {
                 "一款免费、完全离线、注重设计感的开源思维导图。\n支持 8 种结构、10 套主题、${Templates.all.size} 套模板，并可与 XMind、Markdown、OPML、FreeMind 文件互通。",
                 fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface, lineHeight = 20.sp
             )
-            VSpace(14.dp)
+            VSpace(12.dp)
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                AboutValueRow(
+                    label = "GitHub 仓库",
+                    value = APP_REPO_URL,
+                    copyable = false,
+                    onCopy = { state.toast("已复制：$APP_REPO_URL") },
+                    onOpen = {
+                        if (!openUrl(APP_REPO_URL)) state.toast("已复制仓库地址：$APP_REPO_URL")
+                    }
+                )
+                Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)))
+                AboutValueRow(
+                    label = "联系邮箱",
+                    value = APP_CONTACT_EMAIL,
+                    copyable = true,
+                    onCopy = { state.toast("已复制邮箱：$APP_CONTACT_EMAIL") },
+                    onOpen = {
+                        if (!openUrl("mailto:$APP_CONTACT_EMAIL")) state.toast("未找到邮件程序，请手动复制：$APP_CONTACT_EMAIL")
+                    }
+                )
+            }
+            VSpace(12.dp)
             listOf(
                 "Kotlin Multiplatform + Compose Multiplatform",
                 "Windows 桌面与 Android 同源",
-                "无账号、无广告、无网络请求",
-                "github.com/looomix/HelloMind"
+                "无账号、无广告、无网络请求"
             ).forEach { line ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Dot(Brand.Violet, 6.dp)
                     HSpace(8.dp)
                     Text(line, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -177,7 +218,41 @@ fun AboutDialog(state: EditorState) {
 }
 
 @Composable
-fun RenameDialog(state: EditorState, onDismiss: () -> Unit) {
+private fun AboutValueRow(
+    label: String,
+    value: String,
+    copyable: Boolean,
+    onCopy: () -> Unit,
+    onOpen: () -> Unit
+) {
+    val clipboard = LocalClipboardManager.current
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable {
+            clipboard.setText(AnnotatedString(value))
+            onOpen()
+        }.padding(vertical = 6.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                value, fontSize = 13.sp, color = Brand.Indigo, fontWeight = FontWeight.Medium,
+                textDecoration = TextDecoration.Underline, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (copyable) {
+            ToolButton("复制", onClick = {
+                clipboard.setText(AnnotatedString(value))
+                onCopy()
+            })
+        } else {
+            ToolButton("打开", onClick = onOpen)
+        }
+    }
+}
+
+@Composable
+fun RenameDialog(state: com.hellomind.app.state.EditorState, onDismiss: () -> Unit) {
     var draft by remember { mutableStateOf(state.sheet.title) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -186,17 +261,60 @@ fun RenameDialog(state: EditorState, onDismiss: () -> Unit) {
             SoftTextField(
                 value = draft, onValueChange = { draft = it }, placeholder = "导图名称",
                 modifier = Modifier.fillMaxWidth(), onEnter = {
-                    state.setSheetTitle(draft.trim().ifEmpty { "未命名导图" })
+                    state.setSheetTitle(draft)
                     onDismiss()
                 }
             )
         },
         confirmButton = {
             TextButton(onClick = {
-                state.setSheetTitle(draft.trim().ifEmpty { "未命名导图" })
+                state.setSheetTitle(draft)
                 onDismiss()
             }) { Text("确定") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    )
+}
+
+@Composable
+fun UnsavedChangesDialog(controller: AppController) {
+    if (!controller.showUnsaved) return
+    val title = controller.state.sheet.title.ifBlank { "未命名导图" }
+    AlertDialog(
+        onDismissRequest = { controller.cancelUnsaved() },
+        properties = DialogProperties(dismissOnClickOutside = false),
+        title = { Text("有未保存的修改", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
+        text = {
+            Text(
+                "当前导图「$title」还有未保存的修改，要先保存吗？",
+                fontSize = 13.sp, lineHeight = 20.sp
+            )
+        },
+        confirmButton = { TextButton(onClick = { controller.saveUnsavedAndContinue() }) { Text("保存") } },
+        dismissButton = {
+            Row {
+                TextButton(onClick = { controller.discardUnsavedAndContinue() }) { Text("不保存") }
+                TextButton(onClick = { controller.cancelUnsaved() }) { Text("取消") }
+            }
+        }
+    )
+}
+
+@Composable
+fun RecoveryDialog(controller: AppController) {
+    val doc = controller.pendingRecovery ?: return
+    val title = doc.sheets.firstOrNull()?.title?.ifBlank { "未命名导图" } ?: "未命名导图"
+    AlertDialog(
+        onDismissRequest = { controller.discardRecovery() },
+        properties = DialogProperties(dismissOnClickOutside = false),
+        title = { Text("恢复未保存的编辑？", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
+        text = {
+            Text(
+                "检测到上次退出前还有未保存的内容「$title」。是否恢复到编辑器继续编辑？",
+                fontSize = 13.sp, lineHeight = 20.sp
+            )
+        },
+        confirmButton = { TextButton(onClick = { controller.acceptRecovery() }) { Text("恢复") } },
+        dismissButton = { TextButton(onClick = { controller.discardRecovery() }) { Text("丢弃") } }
     )
 }
