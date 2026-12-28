@@ -4,7 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -25,9 +24,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -49,6 +54,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hellomind.app.state.EditorState
+
+/** Lets shared widgets (text fields, etc.) reach the editor state without threading it through every call. */
+val LocalEditorState = staticCompositionLocalOf<EditorState?> { null }
 
 object Brand {
     val Indigo = Color(0xFF5B4BE8)
@@ -204,7 +213,7 @@ fun ToolButton(
             .clip(RoundedCornerShape(10.dp))
             .background(bg)
             .clickable(enabled = enabled) { onClick() }
-            .padding(horizontal = 10.dp, vertical = 7.dp),
+            .padding(horizontal = 12.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(label, color = fg, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
@@ -236,7 +245,11 @@ fun DividerSoft(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().padding(vertical = 6.dp).height(1.dp).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)))
 }
 
-/** Compact text field with soft border, used in the inspector, top bar and dialogs. */
+/**
+ * Compact text field with soft border, used in the inspector, top bar and dialogs.
+ * Reports focus to [EditorState] so global shortcuts don't steal keys while typing, and
+ * invokes [onFocusLost] so callers can end an undo-coalescing session.
+ */
 @Composable
 fun SoftTextField(
     value: String,
@@ -244,11 +257,14 @@ fun SoftTextField(
     modifier: Modifier = Modifier,
     placeholder: String = "",
     singleLine: Boolean = true,
-    minHeight: Dp = 38.dp,
+    minHeight: Dp = 40.dp,
     fontSize: TextUnit = 13.sp,
-    onEnter: (() -> Unit)? = null
+    onEnter: (() -> Unit)? = null,
+    onFocusLost: (() -> Unit)? = null
 ) {
     val shape = RoundedCornerShape(10.dp)
+    val tracker = LocalEditorState.current
+    var focused by remember { mutableStateOf(false) }
     Box(
         modifier
             .clip(shape)
@@ -270,7 +286,14 @@ fun SoftTextField(
             onValueChange = onValueChange,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp)
+                .padding(horizontal = 10.dp, vertical = 9.dp)
+                .onFocusChanged { st ->
+                    if (st.isFocused != focused) {
+                        focused = st.isFocused
+                        tracker?.onInputFocus(st.isFocused)
+                        if (!st.isFocused) onFocusLost?.invoke()
+                    }
+                }
                 .let { m ->
                     if (onEnter != null) {
                         m.onPreviewKeyEvent { e ->
@@ -306,7 +329,7 @@ fun SelectChip(
             .background(bg)
             .border(if (selected) 1.5.dp else 1.dp, border, shape)
             .clickable { onClick() }
-            .padding(horizontal = 10.dp, vertical = 7.dp),
+            .padding(horizontal = 10.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(text, color = fg, fontSize = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
