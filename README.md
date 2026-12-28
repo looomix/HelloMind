@@ -1,2 +1,242 @@
+<div align="center">
+  <img src="docs/banner.png" alt="HelloMind banner" width="860" />
+  <br/>
+  <br/>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-5B4BE8" alt="License: Apache-2.0" /></a>
+  <img src="https://img.shields.io/badge/platform-Windows%20%C2%B7%20Android%20%C2%B7%20macOS%20%C2%B7%20Linux-8B5CF6" alt="Platforms" />
+  <img src="https://img.shields.io/badge/Kotlin%20Multiplatform-2.5.0-FF7A59" alt="Kotlin Multiplatform" />
+  <img src="https://img.shields.io/badge/Compose%20Multiplatform-1.11.1-14B8A6" alt="Compose Multiplatform" />
+</div>
+
 # HelloMind
-HelloMind · 开源、免费、完全离线的思维导图软件（Windows + Android，Kotlin Compose Multiplatform 自研引擎，.xmind 双向兼容，Apache-2.0）
+
+**HelloMind 是一款开源、免费、完全离线的思维导图软件。** 它用一套 Kotlin 代码同时构建 Windows 桌面端与 Android 端，布局引擎、渲染与文件编解码全部自研，不依赖任何第三方思维导图 SDK；没有账号体系、没有广告、没有任何网络请求，你的导图只属于你自己。
+
+> 当前版本：`v0.1.0`（首个公开版本）· 协议：Apache-2.0
+
+## 界面预览
+
+| 首页 | 编辑器 |
+| :---: | :---: |
+| ![首页](docs/screens/home.png) | ![编辑器](docs/screens/editor.png) |
+
+| 模板中心（13 套内置模板） | 更多结构（时间轴 / 鱼骨图 / 树形表格 等） |
+| :---: | :---: |
+| ![模板中心](docs/screens/templates.png) | ![其他结构](docs/screens/structures.png) |
+
+## 功能特性
+
+### 一、结构与布局（自研引擎）
+
+| 结构 | 说明 |
+| --- | --- |
+| 思维导图 | 中心主题向左右两侧发散，经典辐射布局 |
+| 逻辑图（右 / 左） | 从左到右或从右到左的单向树 |
+| 组织架构图 | 自上而下的层级布局 |
+| 树形表格 | 行列对齐的表格型思维导图 |
+| 时间轴 | 水平轴 + 上下交错的里程碑节点 |
+| 鱼骨图 | 因果分析专用，主骨 + 大骨 + 小骨 |
+| 括号图 | 用大括号呈现整体与部分的拆解关系 |
+
+8 种结构可一键切换，自动重新布局并适应画布。
+
+### 二、视觉与主题
+
+- **10 套内置主题**：极光、海洋、森林、落日、樱语、糖果、纸墨、极简、午夜、霓虹（含 3 套深色主题，工具栏自动切换深色外观）。
+- 节点可自定义：字号、加粗、文字色、填充色，或一键"恢复默认样式"。
+
+### 三、编辑能力
+
+- 无限层级的主题：`Tab` 添加子主题、`Enter` 添加同级主题、`F2` 重命名、双击直接编辑。
+- 大纲视图（随画布实时同步，点击即可定位）、搜索（命中高亮、回车逐个跳转）。
+- **撤销 / 重做**（120 步历史，输入类操作自动合并）。
+- 主题附加信息：**备注、标签、12 种标记表情、超链接、任务（进度条 + 优先级）、折叠 / 展开、上移 / 下移**。
+- **外框（Boundary）** 与 **概要（Summary）**：框选一组主题或为其生成概括节点。
+- **联系线（Relationship）**：主题间带标签的关联连线。
+- 自动适配画布、滚轮缩放、拖拽平移；编辑期间实时重排。
+
+### 四、模板（13 套）
+
+`欢迎使用 HelloMind`（入门）· `会议纪要` · `项目计划` · `读书笔记` · `SWOT 分析` · `头脑风暴` · `学习计划` · `旅行规划` · `季度 OKR` · `周计划` · `鱼骨图分析` · `产品架构拆解` · `方案决策`
+
+### 五、文件格式与互操作
+
+| 格式 | 导入 | 导出 | 说明 |
+| --- | :---: | :---: | --- |
+| `.hmm`（HelloMind） | ✅ | ✅ | 自有开放格式：ZIP 容器，内含 `document.json`（数据模型）+ `meta.json`（元信息），人类可读、易于版本管理 |
+| `.xmind`（XMind 2020+ / content.json） | ✅ | ✅ | 结构、主题树、备注、标签、标记、超链接、样式、任务、联系线双向互通（XMind 8 的 `content.xml` 暂不支持导入） |
+| `.md` / `.txt`（Markdown 大纲） | ✅ | ✅ | 标题 + 缩进列表 + 引用块备注 |
+| `.opml` | ✅ | ✅ | 通用大纲格式（幕布、WorkFlowy、OmniOutliner 等可用） |
+| `.mm`（FreeMind） | ✅ | ✅ | 经典开源思维导图格式 |
+| `PNG` / `JPEG` | — | ✅ | 2x 高清位图导出（也用于图片分享） |
+| `SVG` | — | ✅ | 纯矢量导出，可无损放大或二次设计 |
+| `PDF` | — | ✅ | 适合打印与归档的单页文档 |
+
+> 导入时按扩展名分发，并对内容做嗅探：把任意受支持的文件"打开"或"导入"，HelloMind 会自动识别格式。
+
+### 六、平台与设计
+
+- **一套代码，两端运行**：`commonMain` 承载模型、布局、渲染、编解码与全部界面；桌面端使用 JFileChooser，Android 端使用系统文件选择器（SAF），无需存储权限。
+- **完全离线**：Android 端不声明 `INTERNET` 权限，桌面端不发起任何网络请求。
+- **自研渲染**：基于 Compose Canvas 直接绘制节点、曲线、点阵背景、外框、概要、联系线，同一套绘制代码复用于画布、模板缩略图与图片 / PDF 导出。
+- **LOGO 与品牌**：靖蓝 → 紫渐变圆角图标内嵌对话气泡与 H 型节点连线，珊瑚橙作为点睛色；README 横幅、应用图标、应用内标识与窗口图标均由同一份母版生成。
+
+## 下载与安装
+
+前往 [Releases](../../releases) 下载最新构建：
+
+| 平台 | 文件 | 说明 |
+| --- | --- | --- |
+| Windows 10/11 x64 | `HelloMind-<version>.msi` | 安装包（开始菜单 + 桌面快捷方式） |
+| Windows 10/11 x64 | `HelloMind-Windows-x64.zip` | 免安装绿色版，解压后运行 `HelloMind.exe` |
+| Android 8.0+（API 26+） | `HelloMind-android-release.apk` | 正式版 APK |
+| Android 8.0+（API 26+） | `HelloMind-android-debug.apk` | 调试版 APK |
+
+也可以直接使用 GitHub Actions 的构建产物（每次推送 `main` 自动产出；推送 `v*` 标签自动发布 Release）。
+
+## 快捷键（桌面端）
+
+| 快捷键 | 作用 |
+| --- | --- |
+| `Tab` | 为所选主题添加子主题 |
+| `Enter` | 添加同级主题（选中中心主题时添加子主题） |
+| `F2` / 双击 | 编辑所选主题文字 |
+| `Delete` / `Backspace` | 删除所选主题及其子树（中心主题不可删除） |
+| `Esc` | 结束编辑 / 取消选择 |
+| `Ctrl + Z` / `Ctrl + Y`（或 `Ctrl + Shift + Z`） | 撤销 / 重做 |
+| `Ctrl + S` | 保存 `.hmm` |
+| `Ctrl + O` | 打开文件（`.hmm` / `.xmind` / `.md` / `.opml` / `.mm`） |
+| `Ctrl + N` | 新建空白导图 |
+| 滚轮 | 以指针为中心缩放画布 |
+| 拖拽空白处 | 平移画布 |
+| 双击画布空白 | 取消选择 |
+
+## 从源码构建
+
+环境要求：**JDK 17**、Python 3（生成图标时需要 Pillow）；构建 Android 端还需 Android SDK（API 36 平台 + 对应 Build-Tools）。项目不提交 Gradle Wrapper，请使用 Gradle **8.14.4** 及以上版本（推荐 `gradle/actions/setup-gradle` 或手动安装）。
+
+```bash
+# 1. 生成图标（Android mipmaps / Windows ico / 文档图）
+python -m pip install pillow
+python scripts/gen_icons.py
+
+# 2. 运行桌面端（调试）
+gradle :composeApp:run
+
+# 3. 运行单元测试（模型 / 8 种结构布局 / .hmm 与 .xmind 往返 / 各格式导出）
+gradle :composeApp:desktopTest
+
+# 4. 构建 Android 调试包
+gradle :composeApp:assembleDebug
+# 产物：composeApp/build/outputs/apk/debug/composeApp-debug.apk
+
+# 5. 构建 Android 正式包（默认使用调试密钥；配置签名后可切换正式密钥，见下）
+gradle :composeApp:assembleRelease
+# 产物：composeApp/build/outputs/apk/release/composeApp-release.apk
+
+# 6. 构建 Windows 桌面分发
+gradle :composeApp:createDistributable   # 免安装应用目录（含 HelloMind.exe）
+gradle :composeApp:packageMsi            # MSI 安装包（Windows 需要 WiX Toolset）
+```
+
+### Android 正式签名（可选）
+
+不提交任何密钥到仓库。正式签名只在构建环境中通过环境变量注入，否则自动回退到调试密钥，保证任何机器都能直接打包安装：
+
+| 环境变量 | 说明 |
+| --- | --- |
+| `HELLOMIND_KEYSTORE_PATH` | keystore 文件绝对路径 |
+| `HELLOMIND_KEYSTORE_PASSWORD` | keystore 密码 |
+| `HELLOMIND_KEY_ALIAS` | 密钥别名 |
+| `HELLOMIND_KEY_PASSWORD` | 密钥密码 |
+
+在 GitHub Actions 中，对应的 Secrets 为：`HELLOMIND_KEYSTORE_B64`（keystore 文件的 Base64）、`HELLOMIND_KEYSTORE_PASSWORD`、`HELLOMIND_KEY_ALIAS`、`HELLOMIND_KEY_PASSWORD`。工作流会自动解码并在构建正式包时使用。
+
+## 项目结构
+
+```
+HelloMind/
+├── composeApp/
+│   ├── build.gradle.kts                  # KMP 配置：androidTarget + jvm("desktop")
+│   └── src/
+│       ├── commonMain/kotlin/com/hellomind/app/
+│       │   ├── App.kt                    # 应用入口、导出分发、文件门接线
+│       │   ├── model/
+│       │   │   ├── Model.kt              # 数据模型与树操作（不可变树）
+│       │   │   ├── Theme.kt              # 10 套主题
+│       │   │   └── Templates.kt          # 13 套内置模板
+│       │   ├── layout/Layout.kt          # 自研布局引擎（8 种结构）
+│       │   ├── render/Renderer.kt        # Canvas 渲染器（画布 / 缩略图）
+│       │   ├── io/
+│       │   │   ├── DocCodec.kt           # .hmm 容器 + 格式嗅探
+│       │   │   ├── XmindCodec.kt         # .xmind 导入 / 导出
+│       │   │   ├── TextCodec.kt          # Markdown / OPML / FreeMind
+│       │   │   └── Exporters.kt          # PNG / JPEG / SVG / PDF
+│       │   ├── state/EditorState.kt      # 编辑器状态机、撤销重做
+│       │   ├── platform/Platform.kt      # expect：Zip、图片编码、文件门
+│       │   └── ui/                       # Chrome / 首页 / 画布 / 面板 / 对话框
+│       ├── desktopMain/                  # 桌面 actual（AWT/Swing）
+
+│       ├── androidMain/                  # Android actual（SAF / Bitmap）+ Manifest + 资源
+│       └── desktopTest/                  # 单元测试
+├── design/                               # LOGO 母版（1024px PNG，品牌唯一视觉源）
+├── docs/                                 # README 配图（横幅、截图、矢量 logo）
+├── scripts/gen_icons.py                  # 由母版生成全平台图标（Android mipmaps / ico / 横幅）
+├── scripts/bootstrap_assets.py           # CI 首次运行时补齐二进制素材（缺失时才下载）
+└── .github/workflows/build.yml           # CI：测试 + Android APK + Windows 安装包 + Release
+```
+
+### `.hmm` 文件格式（v1）
+
+`.hmm` 是一个普通 ZIP 文件：
+
+```
+document.json   # MindMapDoc：sheets[] → root(Topic 树) / structure / themeId / relationships / summaries / boundaries
+meta.json       # 应用名、版本、创建与修改时间、数据版本
+```
+
+主题（`Topic`）字段：`id, title, children[], note, labels[], markers[], hyperlink, task{progress,priority}, collapsed, style{fill,textColor,fontSize,bold}`。字段带默认值、向后兼容，欢迎其他工具读写。
+
+## 路线图
+
+- [x] Windows 桌面端 + Android 端同源（v0.1.0）
+- [x] 8 种结构、10 套主题、13 套模板
+- [x] `.xmind` 双向互操作、`.hmm` 自有格式
+- [x] PNG / JPEG / SVG / PDF / Markdown / OPML / FreeMind 导出
+- [x] 笔记 / 标签 / 标记 / 任务 / 外框 / 概要 / 联系线 / 搜索 / 大纲
+- [ ] 多 Sheet（工作簿）切换界面与多页 PDF
+- [ ] 拖拽调整主题顺序与父子关系
+- [ ] XMind 8（`content.xml`）导入、`.xmind` 图片资源与主题皮肤
+- [ ] 从真实 `.xmind` 文件导入时保留更多样式细节
+- [ ] Android 端专属手势优化与平板布局
+- [ ] 命令行 / MCP 批量转换工具
+
+## 贡献
+
+欢迎提交 Issue 与 Pull Request。提交前请确保：
+
+1. `gradle :composeApp:desktopTest` 全部通过；
+2. 新增功能附带测试（`composeApp/src/desktopTest`）；
+3. 代码风格与现有模块保持一致，不引入网络权限或闭源依赖；
+4. 提交信息清晰描述改动。
+
+## 许可证与致谢
+
+- 本项目以 [Apache License 2.0](LICENSE) 开源，版权声明见 [NOTICE](NOTICE)。
+- 使用到的开源库：Kotlin / kotlinx.coroutines / kotlinx.serialization、Compose Multiplatform、Skiko、AndroidX（均为 Apache-2.0）。
+- HelloMind 是原创实现，不包含 XMind 或任何商业思维导图软件的代码、资源或二进制文件；`.xmind` 兼容仅基于公开的文件容器结构实现互通，`Xmind` 为其各自权利人的商标。
+
+---
+
+## English
+
+**HelloMind** is an open-source, free and fully offline mind-mapping app for **Windows and Android**, written in Kotlin with **Compose Multiplatform** (single codebase). The layout engine, renderer and all file codecs are original and self-contained.
+
+- **8 layouts**: mind map, logic chart (right/left), org chart, tree table, timeline, fishbone, brace map
+- **10 themes**, **13 built-in templates**, dark themes included
+- **Editing**: notes, labels, 12 emoji markers, hyperlinks, tasks (progress + priority), collapse, reorder, boundaries, summaries, relationships, outline panel, live search, unlimited undo/redo
+- **Interop**: open & save `.hmm` (ZIP with `document.json` + `meta.json`); import & export `.xmind` (XMind 2020+ `content.json`); import & export Markdown, OPML, FreeMind `.mm`; export PNG, JPEG, SVG, PDF
+- **Privacy first**: no accounts, no ads, no network calls; the Android build does not request the `INTERNET` permission
+- **Build**: `python scripts/gen_icons.py`, then `gradle :composeApp:desktopTest`, `:composeApp:assembleDebug`, `:composeApp:createDistributable`. See `.github/workflows/build.yml` for CI.
+
+Licensed under Apache-2.0. Contributions are welcome!
