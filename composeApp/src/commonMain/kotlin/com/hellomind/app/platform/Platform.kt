@@ -19,12 +19,17 @@ expect fun nowMillis(): Long
 /** Open an external URL (https / mailto). Returns false when the platform could not handle it. */
 expect fun openUrl(url: String): Boolean
 
-/** App-private local storage used for the crash-recovery snapshot. */
+/** App-private local storage used for the crash-recovery snapshot and UI preferences. */
 expect object AppStorage {
     fun readSnapshot(): String?
     fun writeSnapshot(json: String)
     fun clearSnapshot()
+    fun readPrefs(): String?
+    fun writePrefs(json: String)
 }
+
+/** Format an epoch-millis timestamp as local wall-clock "HH:mm" (for the saved-status pill). */
+expect fun formatClock(millis: Long): String
 
 /**
  * File dialogs / document providers (desktop: JFileChooser, Android: Storage Access Framework).
