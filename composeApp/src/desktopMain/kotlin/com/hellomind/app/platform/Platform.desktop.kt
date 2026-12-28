@@ -2,17 +2,25 @@ package com.hellomind.app.platform
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
+import java.awt.Desktop
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.net.URI
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -65,17 +73,82 @@ actual fun encodeJpeg(bitmap: ImageBitmap, quality: Int): ByteArray {
 actual fun makeTextMeasurer(): TextMeasurer =
     TextMeasurer(createFontFamilyResolver(), Density(1f), LayoutDirection.Ltr)
 
-actual fun platformName(): String = "Windows"
+actual fun platformName(): String {
+    val os = System.getProperty("os.name")?.lowercase() ?: ""
+    return when {
+        os.contains("win") -> "Windows"
+        os.contains("mac") -> "macOS"
+        else -> "Linux"
+    }
+}
 
 actual fun nowMillis(): Long = System.currentTimeMillis()
 
+actual fun openUrl(url: String): Boolean {
+    return runCatching {
+        if (!Desktop.isDesktopSupported()) return false
+        val desktop = Desktop.getDesktop()
+        when {
+            url.startsWith("mailto:", ignoreCase = true) -> {
+                if (!desktop.isSupported(Desktop.Action.MAIL)) return false
+                desktop.mail(URI(url))
+            }
+            else -> {
+                if (!desktop.isSupported(Desktop.Action.BROWSE)) return false
+                desktop.browse(URI(url))
+            }
+        }
+        true
+    }.getOrDefault(false)
+}
+
+actual object AppStorage {
+    private val dir: File get() = File(System.getProperty("user.home") ?: ".", ".hellomind").apply { mkdirs() }
+    private val file: File get() = File(dir, "recovery.json")
+
+    actual fun readSnapshot(): String? {
+        val f = file
+        if (!f.isFile) return null
+        return runCatching { f.readText() }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
+
+    actual fun writeSnapshot(json: String) {
+        val d = dir
+        val tmp = File(d, "recovery.json.tmp")
+        tmp.writeText(json)
+        runCatching { Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING) }
+            .onFailure { runCatching { tmp.copyTo(file, overwrite = true); tmp.delete() } }
+    }
+
+    actual fun clearSnapshot() {
+        runCatching { file.delete() }
+        runCatching { File(dir, "recovery.json.tmp").delete() }
+    }
+}
+
+@Composable
+actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) {
+    // Desktop has no system back button; keyboard shortcuts and the window close button cover navigation.
+}
+
 @Composable
 actual fun rememberFileGate(): FileGate {
-    return remember {
+    val scope = rememberCoroutineScope()
+    val window: java.awt.Component? = null
+    return remember(scope) {
         object : FileGate {
-            override fun openFile(extensions: List<String>, onResult: (name: String, bytes: ByteArray) -> Unit) {
+            val homeDir: File = File(System.getProperty("user.home") ?: ".").let { h ->
+                File(h, "Documents").takeIf { it.isDirectory } ?: h
+            }
+
+            override fun openFile(
+                extensions: List<String>,
+                onResult: (name: String, bytes: ByteArray) -> Unit,
+                onError: (String) -> Unit
+            ) {
                 val fc = JFileChooser()
                 fc.dialogTitle = "打开文件"
+                fc.currentDirectory = homeDir
                 fc.fileSelectionMode = JFileChooser.FILES_ONLY
                 if (!extensions.contains("*")) {
                     fc.fileFilter = FileNameExtensionFilter(
@@ -83,31 +156,56 @@ actual fun rememberFileGate(): FileGate {
                         *extensions.toTypedArray()
                     )
                 }
-                if (fc.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
+                if (fc.showOpenDialog(window) == JFileChooser.APPROVE_OPTION) {
                     val f = fc.selectedFile
-                    runCatching { onResult(f.name, f.readBytes()) }
+                    scope.launch {
+                        val res = withContext(Dispatchers.IO) { runCatching { f.name to f.readBytes() } }
+                        res.onSuccess { (name, bytes) -> onResult(name, bytes) }
+                            .onFailure { t -> onError("无法读取文件：${t.message ?: "未知错误"}") }
+                    }
                 }
             }
 
-            override fun saveFile(suggestedName: String, bytes: ByteArray, onDone: (Boolean) -> Unit) {
+            override fun saveFile(
+                suggestedName: String,
+                bytes: ByteArray,
+                onDone: (Boolean) -> Unit,
+                onError: (String) -> Unit
+            ) {
                 val fc = JFileChooser()
                 fc.dialogTitle = "保存"
-                fc.selectedFile = File(suggestedName)
-                if (fc.showSaveDialog(null) == JFileChooser.APPROVE_OPTION) {
+                fc.currentDirectory = homeDir
+                fc.selectedFile = File(homeDir, suggestedName)
+                if (fc.showSaveDialog(window) == JFileChooser.APPROVE_OPTION) {
                     var f = fc.selectedFile
                     val ext = suggestedName.substringAfterLast('.', "")
                     if (ext.isNotEmpty() && !f.name.lowercase().endsWith("." + ext.lowercase())) {
-                        f = File(f.parentFile, f.name + "." + ext)
+                        f = File(f.parentFile ?: homeDir, f.name + "." + ext)
                     }
-                    val ok = runCatching { f.writeBytes(bytes); true }.getOrDefault(false)
-                    onDone(ok)
+                    val target = f
+                    scope.launch {
+                        val res = withContext(Dispatchers.IO) {
+                            runCatching {
+                                target.parentFile?.mkdirs()
+                                target.writeBytes(bytes)
+                            }
+                        }
+                        if (res.isSuccess) onDone(true)
+                        else onError("保存失败：${res.exceptionOrNull()?.message ?: "无法写入文件"}")
+                    }
                 } else {
                     onDone(false)
                 }
             }
 
-            override fun exportFile(suggestedName: String, mime: String, bytes: ByteArray, onDone: (Boolean) -> Unit) {
-                saveFile(suggestedName, bytes, onDone)
+            override fun exportFile(
+                suggestedName: String,
+                mime: String,
+                bytes: ByteArray,
+                onDone: (Boolean) -> Unit,
+                onError: (String) -> Unit
+            ) {
+                saveFile(suggestedName, bytes, onDone, onError)
             }
         }
     }
