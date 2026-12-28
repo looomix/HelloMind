@@ -301,7 +301,7 @@ fun InspectorPanel(state: EditorState, modifier: Modifier = Modifier, onClose: (
                 SelectChip("任务", selected = sel.task != null, onClick = { state.toggleTask() })
                 HSpace(8.dp)
                 Text(
-                    if (sel.task == null) "未启用任务进度" else "进度 ${sel.task!!.progress}%",
+                    sel.task?.let { "进度 ${it.progress}%" } ?: "未启用任务进度",
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
