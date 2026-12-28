@@ -316,7 +316,7 @@ class CoreTest {
 
     @Test
     fun xmindFiltersUnknownMarkersAndExplainsErrors() {
-        val content = """[{"id":"s","title":"T","rootTopic":{"id":"r","title":"R","children":{"attached":[{"id":"a","title":"A","markers":[{"markerId":"star-yellow"},{"markerId":"star-yellow"},{"markerId":"unknown-weird"},{"markerId":"task-start"}]}]}}}]]"""
+        val content = """[{"id":"s","title":"T","rootTopic":{"id":"r","title":"R","children":{"attached":[{"id":"a","title":"A","markers":[{"markerId":"star-yellow"},{"markerId":"star-yellow"},{"markerId":"unknown-weird"},{"markerId":"task-start"}]}]}}}]"""
         val doc = XmindCodec.importContentArrayChecked(content)
         val a = doc.sheets[0].root.children[0]
         assertEquals(listOf("⭐"), a.markers)
