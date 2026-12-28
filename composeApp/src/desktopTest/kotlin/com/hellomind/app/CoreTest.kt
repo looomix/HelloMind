@@ -10,6 +10,9 @@ import com.hellomind.app.io.Exporters
 import com.hellomind.app.io.TextCodec
 import com.hellomind.app.io.XmindCodec
 import com.hellomind.app.layout.MapLayoutEngine
+import com.hellomind.app.layout.textWidthOf
+import com.hellomind.app.layout.wrapText
+import com.hellomind.app.state.EditorState
 import com.hellomind.app.model.Boundary
 import com.hellomind.app.model.Ids
 import com.hellomind.app.model.MindMapDoc
@@ -32,6 +35,7 @@ import com.hellomind.app.model.topic
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.test.assertContentEquals
@@ -247,5 +251,177 @@ class CoreTest {
         assertEquals(s.root.countVisible(), layout.nodes.size)
         assertTrue(layout.nodes.size >= 1)
         assertEquals("aurora", s.themeId)
+    }
+
+    // ------------------------------------------------------------------ hardening tests
+
+    @Test
+    fun sanitizeFileNameHandlesWindowsRules() {
+        assertEquals("报告", DocCodec.sanitizeFileName("报告..."))
+        assertEquals("_CON", DocCodec.sanitizeFileName("CON"))
+        assertEquals("_CON.txt", DocCodec.sanitizeFileName("CON.txt"))
+        assertEquals("_nul", DocCodec.sanitizeFileName("nul"))
+        assertEquals("_COM1", DocCodec.sanitizeFileName("COM1"))
+        assertEquals("_lpt9", DocCodec.sanitizeFileName("lpt9"))
+        assertEquals("a_b_c", DocCodec.sanitizeFileName("a/b:c"))
+        assertEquals("未命名导图", DocCodec.sanitizeFileName("   ...  "))
+        assertEquals("COM10", DocCodec.sanitizeFileName("COM10"))
+        val long = "很长的标题".repeat(40)
+        val safe = DocCodec.sanitizeFileName(long)
+        assertTrue(safe.isNotEmpty())
+        assertTrue(safe.encodeToByteArray().size <= 150, "utf8 bytes: ${safe.encodeToByteArray().size}")
+        // an emoji that straddles the byte budget must not be split in half
+        val emojiName = "a".repeat(145) + "🚀🚀🚀"
+        val safeEmoji = DocCodec.sanitizeFileName(emojiName)
+        assertTrue(safeEmoji.encodeToByteArray().size <= 150)
+        for (i in safeEmoji.indices) {
+            val c = safeEmoji[i]
+            if (c.isHighSurrogate()) assertTrue(i + 1 < safeEmoji.length && safeEmoji[i + 1].isLowSurrogate())
+        }
+    }
+
+    @Test
+    fun markdownListNesting() {
+        val md = "- 一\n- 二\n  - 二点一\n- 三\n"
+        val sheet = TextCodec.importMarkdown(md)
+        assertEquals("一", sheet.root.title)
+        assertEquals(listOf("二", "三"), sheet.root.children.map { it.title })
+        assertEquals(listOf("二点一"), sheet.root.children[0].children.map { it.title })
+
+        // heading + list
+        val md2 = "# 提纲\n- 甲\n  - 甲一\n- 乙\n"
+        val s2 = TextCodec.importMarkdown(md2)
+        assertEquals("提纲", s2.root.title)
+        assertEquals(listOf("甲", "乙"), s2.root.children.map { it.title })
+        assertEquals(listOf("甲一"), s2.root.children[0].children.map { it.title })
+    }
+
+    @Test
+    fun opmlAttributeWithAngleBracketAndComments() {
+        val xml = """
+            <?xml version="1.0"?>
+            <opml version="2.0"><body>
+              <!-- <outline text="ghost"/> -->
+              <outline text="A &gt; B" _note='x > y'>
+                <outline text="a>b"/>
+                <outline text='single "quoted"'/>
+              </outline>
+            </body></opml>
+        """.trimIndent()
+        val s = TextCodec.importOpml(xml)
+        assertEquals("A > B", s.root.title)
+        assertEquals("x > y", s.root.note)
+        assertEquals(listOf("a>b", "single \"quoted\""), s.root.children.map { it.title })
+    }
+
+    @Test
+    fun xmindFiltersUnknownMarkersAndExplainsErrors() {
+        val content = """[{"id":"s","title":"T","rootTopic":{"id":"r","title":"R","children":{"attached":[{"id":"a","title":"A","markers":[{"markerId":"star-yellow"},{"markerId":"star-yellow"},{"markerId":"unknown-weird"},{"markerId":"task-start"}]}]}}}]]"""
+        val doc = XmindCodec.importContentArrayChecked(content)
+        val a = doc.sheets[0].root.children[0]
+        assertEquals(listOf("⭐"), a.markers)
+
+        val notZip = assertFailsWith<IllegalArgumentException> { XmindCodec.importChecked("hello".encodeToByteArray()) }
+        assertTrue(notZip.message!!.contains(".xmind"))
+        val old = assertFailsWith<IllegalArgumentException> {
+            XmindCodec.importChecked(com.hellomind.app.platform.ZipCodec.zip(mapOf("content.xml" to "<xmind/>".encodeToByteArray())))
+        }
+        assertTrue(old.message!!.contains("XMind 8"))
+        val missing = assertFailsWith<IllegalArgumentException> {
+            XmindCodec.importChecked(com.hellomind.app.platform.ZipCodec.zip(mapOf("metadata.json" to "{}".encodeToByteArray())))
+        }
+        assertTrue(missing.message!!.contains("content.json"))
+        assertTrue(XmindCodec.import("hello".encodeToByteArray()) == null)
+    }
+
+    @Test
+    fun emojiWrapKeepsSurrogatePairs() {
+        val emoji = "🚀"
+        val (_, lines) = wrapText(emoji.repeat(6), 16f, false, 60f)
+        assertTrue(lines.size >= 2, "expected wrapping, got $lines")
+        for (l in lines) {
+            assertTrue(l.isNotEmpty())
+            assertTrue(l.length % 2 == 0, "split surrogate pair in: $l")
+            for (i in l.indices) {
+                val c = l[i]
+                if (c.isHighSurrogate()) assertTrue(i + 1 < l.length && l[i + 1].isLowSurrogate())
+            }
+            assertTrue(l.codePointsCompat().all { cp -> cp >= 0x10000 })
+        }
+        assertEquals(2 * 16f * 1.02f, textWidthOf(emoji + emoji, 16f, false), 0.001f)
+        // vs16 (U+FE0F) adds no width of its own
+        assertEquals(textWidthOf("⚠", 16f, false), textWidthOf("⚠\uFE0F", 16f, false), 0.001f)
+    }
+
+    private fun String.codePointsCompat(): List<Int> {
+        val out = mutableListOf<Int>()
+        var i = 0
+        while (i < length) {
+            val c = this[i]
+            if (c.isHighSurrogate() && i + 1 < length && this[i + 1].isLowSurrogate()) {
+                out.add(0x10000 + ((c.code - 0xD800) shl 10) + (this[i + 1].code - 0xDC00))
+                i += 2
+            } else {
+                out.add(c.code)
+                i++
+            }
+        }
+        return out
+    }
+
+    @Test
+    fun exportSizeStaysUniformAndBounded() {
+        val (w, h) = Exporters.renderPixelSize(20000f, 10000f, 2f)
+        assertTrue(w <= Exporters.MAX_DIM && h <= Exporters.MAX_DIM)
+        assertEquals(2.0, w.toDouble() / h.toDouble(), 0.02)
+        assertTrue(w.toDouble() * h.toDouble() <= Exporters.MAX_PIXELS * 1.01)
+        val (w2, h2) = Exporters.renderPixelSize(10000f, 10000f, 2f)
+        assertTrue(w2.toDouble() * h2.toDouble() <= Exporters.MAX_PIXELS * 1.01)
+        assertEquals(1.0, w2.toDouble() / h2.toDouble(), 0.02)
+        val (w3, h3) = Exporters.renderPixelSize(400f, 300f, 2f)
+        assertEquals(800, w3)
+        assertEquals(600, h3)
+    }
+
+    @Test
+    fun editorUndoDirtyTracking() {
+        val st = EditorState()
+        assertFalse(st.dirty)
+        assertFalse(st.canUndo)
+        // no-op edits do not create an undo entry
+        st.edit { it }
+        st.setStructure(StructureType.MINDMAP)
+        assertFalse(st.canUndo)
+        assertFalse(st.dirty)
+
+        val rootId = st.sheet.root.id
+        st.select(rootId)
+        st.toggleBold() // root is bold by default → real change
+        assertTrue(st.canUndo)
+        assertTrue(st.dirty)
+        val edited = st.doc
+
+        st.undo()
+        assertFalse(st.dirty, "undo back to the saved document must clear dirty")
+        st.redo()
+        assertTrue(st.dirty)
+        assertEquals(edited, st.doc)
+
+        // deleting reports how many topics went away and undo restores them
+        val child = st.sheet.root.children.first()
+        st.select(child.id)
+        val before = st.sheet.root.countAll()
+        st.deleteSelected()
+        assertEquals(before - child.countAll(), st.sheet.root.countAll())
+        st.undo()
+        assertEquals(before, st.sheet.root.countAll())
+
+        // adding a duplicate label is a no-op
+        st.select(child.id)
+        st.addLabel("标签A")
+        val afterFirst = st.doc
+        st.addLabel("标签A")
+        assertEquals(afterFirst, st.doc)
+        assertEquals("标签已存在", st.toast)
     }
 }
