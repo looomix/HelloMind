@@ -16,12 +16,29 @@ expect fun makeTextMeasurer(): TextMeasurer
 expect fun platformName(): String
 expect fun nowMillis(): Long
 
-/** File dialogs / document providers (desktop: JFileChooser, Android: Storage Access Framework). */
+/** Open an external URL (https / mailto). Returns false when the platform could not handle it. */
+expect fun openUrl(url: String): Boolean
+
+/** App-private local storage used for the crash-recovery snapshot. */
+expect object AppStorage {
+    fun readSnapshot(): String?
+    fun writeSnapshot(json: String)
+    fun clearSnapshot()
+}
+
+/**
+ * File dialogs / document providers (desktop: JFileChooser, Android: Storage Access Framework).
+ * Contract: onDone(true) = saved, onDone(false) = cancelled, onError(msg) = failed (not followed by onDone).
+ */
 interface FileGate {
-    fun openFile(extensions: List<String>, onResult: (name: String, bytes: ByteArray) -> Unit)
-    fun saveFile(suggestedName: String, bytes: ByteArray, onDone: (Boolean) -> Unit = {})
-    fun exportFile(suggestedName: String, mime: String, bytes: ByteArray, onDone: (Boolean) -> Unit = {})
+    fun openFile(extensions: List<String>, onResult: (name: String, bytes: ByteArray) -> Unit, onError: (String) -> Unit = {})
+    fun saveFile(suggestedName: String, bytes: ByteArray, onDone: (Boolean) -> Unit = {}, onError: (String) -> Unit = {})
+    fun exportFile(suggestedName: String, mime: String, bytes: ByteArray, onDone: (Boolean) -> Unit = {}, onError: (String) -> Unit = {})
 }
 
 @Composable
 expect fun rememberFileGate(): FileGate
+
+/** Android: intercepts the system back button. Desktop: no-op. */
+@Composable
+expect fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit)

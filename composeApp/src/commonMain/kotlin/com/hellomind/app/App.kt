@@ -3,18 +3,20 @@ package com.hellomind.app
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import com.hellomind.app.io.DocCodec
-import com.hellomind.app.io.Exporters
-import com.hellomind.app.io.TextCodec
-import com.hellomind.app.io.XmindCodec
-import com.hellomind.app.layout.MapLayoutEngine
+import com.hellomind.app.model.Themes
+import com.hellomind.app.platform.AppStorage
+import com.hellomind.app.platform.PlatformBackHandler
+import com.hellomind.app.platform.platformName
 import com.hellomind.app.platform.rememberFileGate
 import com.hellomind.app.state.EditorState
 import com.hellomind.app.state.Screen
@@ -22,8 +24,15 @@ import com.hellomind.app.ui.AboutDialog
 import com.hellomind.app.ui.EditorScreen
 import com.hellomind.app.ui.HelloMindTheme
 import com.hellomind.app.ui.HomeScreen
+import com.hellomind.app.ui.LocalEditorState
+import com.hellomind.app.ui.RecoveryDialog
 import com.hellomind.app.ui.RenameDialog
 import com.hellomind.app.ui.TemplatePickerDialog
+import com.hellomind.app.ui.UnsavedChangesDialog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.withContext
 
 enum class ExportKind(val label: String, val ext: String, val mime: String) {
     PNG("PNG 图片", "png", "image/png"),
@@ -36,91 +45,77 @@ enum class ExportKind(val label: String, val ext: String, val mime: String) {
 }
 
 @Composable
-fun App(launchMode: String? = null) {
-    val state = remember { EditorState() }
+fun App(launchMode: String? = null, externalController: AppController? = null) {
+    val scope = rememberCoroutineScope()
     val gate = rememberFileGate()
-    var showRename by remember { mutableStateOf(false) }
+    val controller = externalController ?: remember { AppController(EditorState(), scope) }
+    controller.gate = gate
+    val state = controller.state
 
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        when (launchMode) {
-            "--demo" -> {
-                val t = com.hellomind.app.model.Templates.byId("welcome") ?: com.hellomind.app.model.Templates.all.first()
-                state.fromTemplate(t)
+    LaunchedEffect(controller) { controller.onStart(launchMode) }
+
+    // Crash-recovery snapshot: throttled write while there are unsaved edits.
+    LaunchedEffect(controller) {
+        snapshotFlow { if (state.dirty) state.doc else null }
+            .collectLatest { doc ->
+                if (doc != null) {
+                    delay(700)
+                    withContext(Dispatchers.Default) {
+                        runCatching { AppStorage.writeSnapshot(DocCodec.encodeToString(doc)) }
+                    }
+                }
             }
-            "--templates" -> state.showTemplates = true
-            "--about" -> state.showAbout = true
-        }
     }
 
-    fun doSave() {
-        try {
-            val bytes = DocCodec.writeHmm(state.doc)
-            val name = state.fileName ?: state.suggestedHmmName()
-            gate.saveFile(name, bytes) { ok ->
-                if (ok) state.markSaved(name) else state.toast("已取消保存")
-            }
-        } catch (t: Throwable) {
-            state.toast("保存失败：${t.message ?: "未知错误"}")
-        }
-    }
-
-    fun doOpen() {
-        gate.openFile(listOf("hmm", "xmind", "md", "markdown", "txt", "opml", "mm", "json")) { name, bytes ->
-            val doc = runCatching { DocCodec.parseAny(name, bytes) }.getOrNull()
-            if (doc == null || doc.sheets.isEmpty()) {
-                state.toast("无法识别该文件：$name")
-            } else {
-                state.openDoc(name, doc)
-            }
-        }
-    }
-
-    fun doExport(kind: ExportKind) {
-        val sheet = state.sheet
-        val theme = state.theme
-        val fileName = DocCodec.sanitizeFileName(sheet.title.ifBlank { "未命名导图" }) + "." + kind.ext
-        try {
-            val bytes: ByteArray = when (kind) {
-                ExportKind.PNG -> Exporters.exportPng(MapLayoutEngine.layout(sheet), theme, sheet.structure, 2f)
-                ExportKind.SVG -> Exporters.exportSvg(MapLayoutEngine.layout(sheet), theme, sheet.structure).encodeToByteArray()
-                ExportKind.PDF -> Exporters.exportPdf(MapLayoutEngine.layout(sheet), theme, sheet.structure, 2f)
-                ExportKind.MARKDOWN -> TextCodec.exportMarkdown(sheet).encodeToByteArray()
-                ExportKind.OPML -> TextCodec.exportOpml(sheet).encodeToByteArray()
-                ExportKind.FREEMIND -> TextCodec.exportFreeMind(sheet).encodeToByteArray()
-                ExportKind.XMIND -> XmindCodec.export(state.doc)
-            }
-            gate.exportFile(fileName, kind.mime, bytes) { ok ->
-                state.toast(if (ok) "已导出 ${kind.label}：$fileName" else "已取消导出")
-            }
-        } catch (t: Throwable) {
-            state.toast("导出失败：${t.message ?: "未知错误"}")
-        }
-    }
-
-    val darkChrome = state.screen == Screen.EDITOR && state.sheet.let { com.hellomind.app.model.Themes.byId(it.themeId).dark }
+    val showRename = controller.showRename
+    val darkChrome = state.screen == Screen.EDITOR && Themes.byId(state.sheet.themeId).dark
     HelloMindTheme(dark = darkChrome) {
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-            when (state.screen) {
-                Screen.HOME -> HomeScreen(
-                    state = state,
-                    onNew = { state.newBlank() },
-                    onOpen = { doOpen() },
-                    onImport = { doOpen() }
-                )
-                Screen.EDITOR -> EditorScreen(
-                    state = state,
-                    onHome = { state.screen = Screen.HOME },
-                    onNew = { state.newBlank() },
-                    onOpen = { doOpen() },
-                    onSave = { doSave() },
-                    onImport = { doOpen() },
-                    onRename = { showRename = true },
-                    onExport = { kind -> doExport(kind) }
-                )
+        CompositionLocalProvider(LocalEditorState provides state) {
+            val rootModifier = if (platformName() == "Android") {
+                Modifier.fillMaxSize().safeDrawingPadding()
+            } else {
+                Modifier.fillMaxSize()
             }
-            TemplatePickerDialog(state)
-            AboutDialog(state)
-            if (showRename) RenameDialog(state) { showRename = false }
+            Box(rootModifier.background(MaterialTheme.colorScheme.background)) {
+                when (state.screen) {
+                    Screen.HOME -> HomeScreen(
+                        state = state,
+                        onNew = { controller.newBlank() },
+                        onOpen = { controller.open() },
+                        onImport = { controller.open() },
+                        onTemplate = { controller.applyTemplate(it) }
+                    )
+                    Screen.EDITOR -> EditorScreen(
+                        state = state,
+                        onHome = { controller.goHome() },
+                        onNew = { controller.newBlank() },
+                        onOpen = { controller.open() },
+                        onSave = { controller.doSave() },
+                        onImport = { controller.open() },
+                        onRename = { controller.showRename = true },
+                        onExport = { kind -> controller.export(kind) }
+                    )
+                }
+                TemplatePickerDialog(state, onPick = { controller.applyTemplate(it) })
+                AboutDialog(state)
+                if (showRename) RenameDialog(state) { controller.showRename = false }
+                UnsavedChangesDialog(controller)
+                RecoveryDialog(controller)
+            }
+            PlatformBackHandler(
+                enabled = state.screen == Screen.EDITOR || state.showTemplates || state.showAbout ||
+                    showRename || controller.showUnsaved || controller.pendingRecovery != null
+            ) {
+                when {
+                    controller.showUnsaved -> controller.cancelUnsaved()
+                    controller.pendingRecovery != null -> controller.discardRecovery()
+                    showRename -> controller.showRename = false
+                    state.showTemplates -> state.showTemplates = false
+                    state.showAbout -> state.showAbout = false
+                    state.editingId != null -> state.cancelEdit()
+                    state.screen == Screen.EDITOR -> controller.goHome()
+                }
+            }
         }
     }
 }
