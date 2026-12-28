@@ -1,8 +1,17 @@
 package com.hellomind.app.ui
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -30,6 +39,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -40,8 +53,14 @@ import com.hellomind.app.layout.MapLayoutEngine
 import com.hellomind.app.model.countAll
 import com.hellomind.app.model.countVisible
 import com.hellomind.app.model.filterVisible
+import com.hellomind.app.platform.formatClock
 import com.hellomind.app.platform.platformName
 import com.hellomind.app.state.EditorState
+
+private val OutlineDefaultWidth = EditorState.DEFAULT_OUTLINE_DP.dp
+private val InspectorDefaultWidth = EditorState.DEFAULT_INSPECTOR_DP.dp
+private val PanelMinWidth = EditorState.MIN_PANEL_DP.dp
+private val PanelMaxWidth = EditorState.MAX_PANEL_DP.dp
 
 @Composable
 fun EditorScreen(
@@ -61,29 +80,48 @@ fun EditorScreen(
         else state.sheet.root.filterVisible { it.title.contains(q, ignoreCase = true) || it.note.contains(q, ignoreCase = true) }
     }
     val matchSet: Set<String> = remember(searchMatches) { searchMatches.toHashSet() }
-    val onSearchSubmit: () -> Unit = {
+    val matchIndex: Int = if (q.isEmpty()) -1 else searchMatches.indexOf(state.selectedId)
+    val onSearchStep: (Boolean) -> Unit = { forward: Boolean ->
         if (q.isNotEmpty()) {
             if (searchMatches.isEmpty()) state.toast("没有找到包含“$q”的主题")
-            else state.beginSearchJump(searchMatches)
+            else state.beginSearchJump(searchMatches, forward)
         }
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        val compact = maxWidth < 900.dp
+        val compact = maxWidth < 1160.dp
         val phone = maxWidth < 640.dp
         val singlePanel = maxWidth < 1100.dp
 
-        // On narrow windows keep at least one side panel closed so the canvas always has room.
+        // Keep the state's layout flag in sync so shortcuts (Alt+1/2, F9) follow the same rules.
+        // On narrow windows keep at least one side panel closed so the canvas always has room;
+        // remember what we auto-collapsed so widening the window again restores the inspector.
         LaunchedEffect(singlePanel) {
-            if (singlePanel && state.showOutline && state.showInspector) state.showInspector = false
+            state.narrowWindow = singlePanel
+            if (singlePanel) {
+                if (state.showOutline && state.showInspector) {
+                    state.showInspector = false
+                    state.autoClosedInspector = true
+                    state.focusModeRestore = null
+                    state.persistPrefs()
+                    state.toast("窗口较窄，已自动收起属性面板")
+                }
+            } else if (state.autoClosedInspector) {
+                state.autoClosedInspector = false
+                if (!state.showInspector) {
+                    state.showInspector = true
+                    state.persistPrefs()
+                }
+            }
         }
 
         Column(Modifier.fillMaxSize()) {
             EditorTopBar(
-                state = state, compact = compact, singlePanel = singlePanel,
+                state = state, compact = compact,
+                matchCount = searchMatches.size, matchIndex = matchIndex,
                 onHome = onHome, onNew = onNew, onOpen = onOpen, onSave = onSave,
                 onImport = onImport, onRename = onRename, onExport = onExport,
-                onSearchSubmit = onSearchSubmit
+                onSearchStep = onSearchStep
             )
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (phone) {
@@ -96,27 +134,46 @@ fun EditorScreen(
                             searchMatches = matchSet,
                             modifier = Modifier.fillMaxSize()
                         )
+                        val quickAlpha by animateFloatAsState(
+                            targetValue = if (state.canvasIdle) 0.32f else 1f,
+                            animationSpec = tween(320), label = "quickAlpha"
+                        )
                         if (!state.showInspector) {
-                            QuickAddBar(state, Modifier.align(Alignment.BottomStart).padding(14.dp))
+                            QuickAddBar(
+                                state,
+                                Modifier.align(Alignment.BottomStart).padding(14.dp)
+                                    .graphicsLayer { alpha = quickAlpha }
+                            )
                         }
                         if (state.showOutline) {
                             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-                                OutlinePanel(state, Modifier.fillMaxSize(), onClose = { state.showOutline = false })
+                                OutlinePanel(state, Modifier.fillMaxSize(), onClose = { state.hideOutlinePanel() })
                             }
                         }
                         if (state.showInspector) {
                             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-                                InspectorPanel(state, Modifier.fillMaxSize(), onClose = { state.showInspector = false })
+                                InspectorPanel(state, Modifier.fillMaxSize(), onClose = { state.hideInspectorPanel() })
                             }
                         }
                     }
                 } else {
                     Row(Modifier.fillMaxSize()) {
-                        if (state.showOutline) {
-                            OutlinePanel(state, Modifier.width(256.dp))
-                            Box(Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)))
+                        val outlineTarget = if (state.showOutline) state.outlineWidthDp.dp else 0.dp
+                        val outlineAnim by animateDpAsState(
+                            targetValue = outlineTarget.coerceIn(0.dp, PanelMaxWidth),
+                            animationSpec = tween(190), label = "outlineW"
+                        )
+                        if (outlineAnim > 0.dp) {
+                            Box(Modifier.width(outlineAnim).fillMaxHeight().clipToBounds()) {
+                                OutlinePanel(
+                                    state,
+                                    Modifier.width(state.outlineWidthDp.coerceIn(EditorState.MIN_PANEL_DP, EditorState.MAX_PANEL_DP).dp).fillMaxHeight(),
+                                    onCollapse = { state.hideOutlinePanel() }
+                                )
+                            }
+                            PanelSplitter(leftSide = true, state = state)
                         }
-                        Box(Modifier.weight(1f).fillMaxHeight()) {
+                                                Box(Modifier.weight(1f).fillMaxHeight()) {
                             MindMapCanvas(
                                 layout = layout,
                                 theme = state.theme,
@@ -124,21 +181,133 @@ fun EditorScreen(
                                 searchMatches = matchSet,
                                 modifier = Modifier.fillMaxSize()
                             )
+                            if (!state.showOutline && outlineAnim < 0.5.dp) {
+                                CollapsedPanelHandle(
+                                    glyph = "›", tip = "展开大纲视图（Alt+1）",
+                                    modifier = Modifier.align(Alignment.CenterStart),
+                                    onClick = { state.showOutlinePanel() }
+                                )
+                            }
+                            val quickAlpha by animateFloatAsState(
+                                targetValue = if (state.canvasIdle) 0.32f else 1f,
+                                animationSpec = tween(320), label = "quickAlpha"
+                            )
                             if (!state.showInspector) {
-                                QuickAddBar(state, Modifier.align(Alignment.BottomStart).padding(14.dp))
+                                QuickAddBar(
+                                    state,
+                                    Modifier.align(Alignment.BottomStart).padding(14.dp)
+                                        .graphicsLayer { alpha = quickAlpha }
+                                )
+                            }
+                            if (!state.showInspector) {
+                                // Right-edge handle lives over the canvas edge when the inspector is hidden.
+                                CollapsedPanelHandle(
+                                    glyph = "‹", tip = "展开属性面板（Alt+2）",
+                                    modifier = Modifier.align(Alignment.CenterEnd),
+                                    onClick = { state.showInspectorPanel() }
+                                )
                             }
                         }
-                        if (state.showInspector) {
-                            Box(Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)))
-                            InspectorPanel(state, Modifier.width(308.dp))
+                        val inspectorTarget = if (state.showInspector) state.inspectorWidthDp.dp else 0.dp
+                        val inspectorAnim by animateDpAsState(
+                            targetValue = inspectorTarget.coerceIn(0.dp, PanelMaxWidth),
+                            animationSpec = tween(190), label = "inspectorW"
+                        )
+                        if (inspectorAnim > 0.dp) {
+                            PanelSplitter(leftSide = false, state = state)
+                            Box(Modifier.width(inspectorAnim).fillMaxHeight().clipToBounds()) {
+                                InspectorPanel(
+                                    state,
+                                    Modifier.width(state.inspectorWidthDp.coerceIn(EditorState.MIN_PANEL_DP, EditorState.MAX_PANEL_DP).dp).fillMaxHeight(),
+                                    onCollapse = { state.hideInspectorPanel() }
+                                )
+                            }
                         }
                     }
                 }
-
-                // toast is hosted once at the app root (App.kt) so it also shows on the home screen.
             }
             StatusBar(state, searchMatches.size, showHints = !compact && platformName() != "Android")
         }
+    }
+}
+
+@Composable
+private fun CollapsedPanelHandle(
+    glyph: String,
+    tip: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(50)
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    HoverTip(tip, modifier.padding(horizontal = 4.dp)) {
+        Box(
+            Modifier
+                .clip(shape)
+                .background(
+                    if (hovered) MaterialTheme.colorScheme.primaryContainer
+                    else MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
+                )
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.85f), shape)
+                .hoverable(interaction)
+                .clickable { onClick() }
+                .padding(horizontal = 5.dp, vertical = 16.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                glyph, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                color = if (hovered) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/** Draggable divider between a side panel and the canvas; double-click restores the default width. */
+@Composable
+private fun PanelSplitter(leftSide: Boolean, state: EditorState) {
+    val density = LocalDensity.current.density
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val lineColor = if (hovered) Brand.Indigo.copy(alpha = 0.85f)
+    else MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
+    Box(
+        Modifier
+            .width(6.dp)
+            .fillMaxHeight()
+            .hoverable(interaction)
+            .pointerInput(leftSide) {
+                val d = density
+                detectDragGestures(
+                    onDragEnd = { state.persistPrefs() },
+                    onDragCancel = { state.persistPrefs() }
+                ) { change, drag ->
+                    change.consume()
+                    val delta = drag.x / d
+                    if (leftSide) {
+                        state.outlineWidthDp = (state.outlineWidthDp + delta)
+                            .coerceIn(EditorState.MIN_PANEL_DP, EditorState.MAX_PANEL_DP)
+                    } else {
+                        state.inspectorWidthDp = (state.inspectorWidthDp - delta)
+                            .coerceIn(EditorState.MIN_PANEL_DP, EditorState.MAX_PANEL_DP)
+                    }
+                }
+            }
+            .pointerInput(leftSide) {
+                detectTapGestures(onDoubleTap = {
+                    if (leftSide) state.outlineWidthDp = EditorState.DEFAULT_OUTLINE_DP
+                    else state.inspectorWidthDp = EditorState.DEFAULT_INSPECTOR_DP
+                    state.persistPrefs()
+                })
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            Modifier
+                .width(if (hovered) 2.dp else 1.dp)
+                .fillMaxHeight()
+                .background(if (hovered) lineColor else MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
+        )
     }
 }
 
@@ -151,8 +320,17 @@ private fun QuickAddBar(state: EditorState, modifier: Modifier = Modifier) {
             .padding(horizontal = 4.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        ToolButton("＋ 子主题", onClick = { state.addChild() }, accent = Brand.Indigo)
-        ToolButton("＋ 同级", onClick = { state.addSibling() })
+        HoverTip("为所选主题添加子主题（Tab）") {
+            ToolButton("＋ 子主题", onClick = { state.addChild() }, accent = Brand.Indigo)
+        }
+        HoverTip("为所选主题添加同级主题（Enter）") {
+            ToolButton("＋ 同级", onClick = { state.addSibling() })
+        }
+        if (!state.showInspector) {
+            HoverTip("展开属性面板（Alt+2）") {
+                ToolButton("属性", onClick = { state.showInspectorPanel() })
+            }
+        }
     }
 }
 
@@ -160,7 +338,8 @@ private fun QuickAddBar(state: EditorState, modifier: Modifier = Modifier) {
 private fun EditorTopBar(
     state: EditorState,
     compact: Boolean,
-    singlePanel: Boolean,
+    matchCount: Int,
+    matchIndex: Int,
     onHome: () -> Unit,
     onNew: () -> Unit,
     onOpen: () -> Unit,
@@ -168,18 +347,14 @@ private fun EditorTopBar(
     onImport: () -> Unit,
     onRename: () -> Unit,
     onExport: (ExportKind) -> Unit,
-    onSearchSubmit: () -> Unit
+    onSearchStep: (Boolean) -> Unit
 ) {
     var exportOpen by remember { mutableStateOf(false) }
-    val toggleOutline: () -> Unit = {
-        val v = !state.showOutline
-        state.showOutline = v
-        if (v && singlePanel) state.showInspector = false
-    }
-    val toggleInspector: () -> Unit = {
-        val v = !state.showInspector
-        state.showInspector = v
-        if (v && singlePanel) state.showOutline = false
+    var moreOpen by remember { mutableStateOf(false) }
+    val savedTime = state.savedAt?.let { formatClock(it) }
+    val titleTip = buildString {
+        append("点击重命名 · Ctrl+S 保存为 ")
+        append(state.saveTargetName())
     }
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
         Row(
@@ -197,46 +372,89 @@ private fun EditorTopBar(
             HSpace(8.dp)
             VDivider()
             HSpace(8.dp)
-            Row(
-                Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable { onRename() }.padding(horizontal = 4.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    state.sheet.title.ifBlank { "未命名导图" },
-                    fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                if (state.dirty) {
-                    HSpace(6.dp)
-                    Dot(Brand.Coral, 6.dp)
+            HoverTip(titleTip, Modifier.weight(1f)) {
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onRename() }.padding(horizontal = 4.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        state.sheet.title.ifBlank { "未命名导图" },
+                        fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    HSpace(8.dp)
+                    // Save-status pill: amber while there are unsaved edits, calm green once saved.
+                    val saved = state.savedToFile
+                    val pillBg = if (saved) Brand.Teal.copy(alpha = 0.14f) else Brand.Coral.copy(alpha = 0.14f)
+                    val pillFg = if (saved) Brand.Teal else Brand.Coral
+                    val pillText = when {
+                        !saved -> "● 未保存"
+                        savedTime != null -> "已保存 $savedTime"
+                        else -> "已保存"
+                    }
+                    Box(
+                        Modifier.clip(RoundedCornerShape(50)).background(pillBg).padding(horizontal = 8.dp, vertical = 3.dp)
+                    ) {
+                        Text(pillText, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = pillFg, maxLines = 1)
+                    }
                 }
             }
             HSpace(8.dp)
             if (!compact) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    SearchBox(state, onSearchSubmit)
+                    SearchBox(state, matchCount, matchIndex, width = 236.dp, onStep = onSearchStep)
                     HSpace(4.dp)
-                    ToolButton("撤销", onClick = { state.undo() }, enabled = state.canUndo)
-                    ToolButton("重做", onClick = { state.redo() }, enabled = state.canRedo)
-                    VDivider()
-                    ToolButton("＋ 新建", onClick = onNew)
-                    ToolButton("打开", onClick = onOpen)
-                    ToolButton("导入", onClick = onImport)
-                    ToolButton("保存", onClick = onSave, accent = Brand.Indigo)
-                    ToolButton("模板", onClick = { state.showTemplates = true })
-                    Box {
-                        ToolButton("导出 ▾", onClick = { exportOpen = true })
-                        ExportMenu(exportOpen, { exportOpen = false }, onExport)
+                    HoverTip("撤销（Ctrl+Z）") {
+                        ToolButton("撤销", onClick = { state.undo() }, enabled = state.canUndo)
+                    }
+                    HoverTip("重做（Ctrl+Y / Ctrl+Shift+Z）") {
+                        ToolButton("重做", onClick = { state.redo() }, enabled = state.canRedo)
                     }
                     VDivider()
-                    ToolButton("大纲", onClick = toggleOutline, active = state.showOutline)
-                    ToolButton("属性", onClick = toggleInspector, active = state.showInspector)
-                    ToolButton("关于", onClick = { state.showAbout = true })
-                    ToolButton("主页", onClick = onHome)
+                    HoverTip("保存当前导图（Ctrl+S）") {
+                        ToolButton("保存", onClick = onSave, accent = Brand.Indigo)
+                    }
+                    HoverTip("打开模板中心") {
+                        ToolButton("模板", onClick = { state.showTemplates = true })
+                    }
+                    Box {
+                        HoverTip("导出为图片 / 文档 / Xmind（Ctrl+Shift+E 重复上次格式）") {
+                            ToolButton("导出 ▾", onClick = { exportOpen = true })
+                        }
+                        ExportMenu(exportOpen, { exportOpen = false }, onExport, state.lastExportExt)
+                    }
+                    VDivider()
+                    HoverTip(if (state.showOutline) "点击收起大纲视图（Alt+1）" else "点击展开大纲视图（Alt+1）") {
+                        ToolButton("大纲", onClick = { state.toggleOutlinePanel() }, active = state.showOutline)
+                    }
+                    HoverTip(if (state.showInspector) "点击收起属性面板（Alt+2）" else "点击展开属性面板（Alt+2）") {
+                        ToolButton("属性", onClick = { state.toggleInspectorPanel() }, active = state.showInspector)
+                    }
+                    Box {
+                        HoverTip("更多：新建 / 打开 / 导入 / 专注模式 / 关于（F9）") {
+                            ToolButton("更多 ⋯", onClick = { moreOpen = true })
+                        }
+                        DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
+                            MenuItem("＋ 新建导图", "Ctrl+N") { moreOpen = false; onNew() }
+                            MenuItem("打开文件…", "Ctrl+O") { moreOpen = false; onOpen() }
+                            MenuItem("导入文件…", "") { moreOpen = false; onImport() }
+                            MenuDivider()
+                            MenuItem("专注模式（隐藏两侧面板）", "F9") { moreOpen = false; state.toggleFocusMode() }
+                            MenuDivider()
+                            MenuItem("关于 HelloMind", "") { moreOpen = false; state.showAbout = true }
+                            MenuItem("返回主页", "") { moreOpen = false; onHome() }
+                        }
+                    }
                 }
             } else {
-                ToolButton("属性", onClick = toggleInspector, active = state.showInspector)
+                HoverTip(if (state.showOutline) "点击收起大纲视图（Alt+1）" else "点击展开大纲视图（Alt+1）") {
+                    ToolButton("大纲", onClick = { state.toggleOutlinePanel() }, active = state.showOutline)
+                }
+                HSpace(2.dp)
+                HoverTip(if (state.showInspector) "点击收起属性面板（Alt+2）" else "点击展开属性面板（Alt+2）") {
+                    ToolButton("属性", onClick = { state.toggleInspectorPanel() }, active = state.showInspector)
+                }
                 HSpace(2.dp)
                 ToolButton("主页", onClick = onHome)
             }
@@ -247,7 +465,7 @@ private fun EditorTopBar(
                     .padding(horizontal = 10.dp).padding(bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                SearchBox(state, onSearchSubmit)
+                SearchBox(state, matchCount, matchIndex, width = 210.dp, onStep = onSearchStep)
                 HSpace(6.dp)
                 ToolButton("撤销", onClick = { state.undo() }, enabled = state.canUndo)
                 ToolButton("重做", onClick = { state.redo() }, enabled = state.canRedo)
@@ -258,15 +476,46 @@ private fun EditorTopBar(
                 ToolButton("保存", onClick = onSave, accent = Brand.Indigo)
                 Box {
                     ToolButton("导出 ▾", onClick = { exportOpen = true })
-                    ExportMenu(exportOpen, { exportOpen = false }, onExport)
+                    ExportMenu(exportOpen, { exportOpen = false }, onExport, state.lastExportExt)
                 }
                 ToolButton("模板", onClick = { state.showTemplates = true })
-                ToolButton("大纲", onClick = toggleOutline, active = state.showOutline)
-                ToolButton("关于", onClick = { state.showAbout = true })
+                ToolButton("更多 ⋯", onClick = { moreOpen = true })
+                DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
+                    MenuItem("专注模式（隐藏两侧面板）", "F9") { moreOpen = false; state.toggleFocusMode() }
+                    MenuItem("关于 HelloMind", "") { moreOpen = false; state.showAbout = true }
+                }
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)))
     }
+}
+
+@Composable
+private fun MenuItem(label: String, shortcut: String, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(label, fontSize = 13.sp)
+                if (shortcut.isNotEmpty()) {
+                    HSpace(16.dp)
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        shortcut, fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                    )
+                }
+            }
+        },
+        onClick = onClick
+    )
+}
+
+@Composable
+private fun MenuDivider() {
+    Box(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp)
+            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
+    )
 }
 
 @Composable
@@ -278,35 +527,96 @@ private fun VDivider() {
 }
 
 @Composable
-private fun SearchBox(state: EditorState, onSubmit: () -> Unit) {
-    Box(Modifier.width(170.dp)) {
-        SoftTextField(
-            value = state.searchQuery,
-            onValueChange = { state.searchQuery = it },
-            placeholder = "搜索主题，回车跳转",
-            onEnter = onSubmit,
-            modifier = Modifier.fillMaxWidth()
-        )
-        if (state.searchQuery.isNotEmpty()) {
-            Box(
-                Modifier.align(Alignment.CenterEnd).padding(end = 2.dp)
-                    .clip(CircleShape).clickable { state.searchQuery = "" }.padding(horizontal = 8.dp, vertical = 8.dp)
-            ) {
-                Text("×", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun SearchBox(
+    state: EditorState,
+    matchCount: Int,
+    matchIndex: Int,
+    width: androidx.compose.ui.unit.Dp,
+    onStep: (Boolean) -> Unit
+) {
+    val hasQuery = state.searchQuery.isNotEmpty()
+    SoftTextField(
+        value = state.searchQuery,
+        onValueChange = { state.searchQuery = it },
+        placeholder = "搜索主题（Ctrl+F）",
+        onEnter = { onStep(true) },
+        onShiftEnter = { onStep(false) },
+        onEscape = { state.searchQuery = "" },
+        focusToken = state.searchFocusToken,
+        trailingWidth = if (hasQuery) 66.dp else 0.dp,
+        modifier = Modifier.width(width),
+        trailing = if (!hasQuery) null else ({
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val counterLabel = when {
+                    matchCount == 0 -> "0"
+                    matchIndex >= 0 -> "${matchIndex + 1}/$matchCount"
+                    else -> "${matchCount} 处"
+                }
+                Text(
+                    counterLabel,
+                    fontSize = 11.sp,
+                    color = if (matchCount == 0) MaterialTheme.colorScheme.onSurfaceVariant
+                    else Brand.Indigo,
+                    maxLines = 1
+                )
+                HSpace(2.dp)
+                Box(
+                    Modifier.clip(CircleShape).clickable { state.searchQuery = "" }
+                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                ) {
+                    Text("×", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
-        }
-    }
+        })
+    )
 }
 
 @Composable
-private fun ExportMenu(expanded: Boolean, onDismiss: () -> Unit, onExport: (ExportKind) -> Unit) {
+private fun ExportMenu(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    onExport: (ExportKind) -> Unit,
+    lastExt: String?
+) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        var lastGroup = ""
         ExportKind.entries.forEach { k ->
+            if (k.group != lastGroup) {
+                if (lastGroup.isNotEmpty()) MenuDivider()
+                Text(
+                    k.group,
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 2.dp),
+                    fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                lastGroup = k.group
+            }
             DropdownMenuItem(
-                text = { Text("${k.label}  (.${k.ext})", fontSize = 13.sp) },
+                text = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${k.label}  (.${k.ext})", fontSize = 13.sp)
+                        if (k.ext.equals(lastExt, ignoreCase = true)) {
+                            HSpace(8.dp)
+                            Text(
+                                "上次", fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                                color = Brand.Indigo,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Brand.Indigo.copy(alpha = 0.12f))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                },
                 onClick = { onDismiss(); onExport(k) }
             )
         }
+        MenuDivider()
+        Text(
+            "Ctrl+Shift+E 再次导出上次格式",
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+        )
     }
 }
 
@@ -330,14 +640,14 @@ private fun StatusBar(state: EditorState, matchCount: Int, showHints: Boolean) {
         val q = state.searchQuery.trim()
         if (q.isNotEmpty()) {
             Text(
-                "搜索“$q”命中 $matchCount 处" + if (matchCount > 0) " · 回车逐个跳转" else "",
+                "搜索“$q”命中 $matchCount 处" + if (matchCount > 0) " · 回车下一个 / Shift+回车上一个" else "",
                 fontSize = 11.sp, color = Brand.Indigo, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             HSpace(12.dp)
         }
         if (showHints) {
             Text(
-                "Tab 子主题 · Enter 同级 · F2 编辑 · Del 删除 · Ctrl+Z 撤销 · Ctrl+S 保存",
+                "Ctrl+F 搜索 · Tab 子主题 · Enter 同级 · F2 编辑 · F 居中 · F9 专注 · Ctrl+滚轮 缩放",
                 fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
