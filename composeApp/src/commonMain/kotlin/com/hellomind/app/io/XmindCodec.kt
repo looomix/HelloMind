@@ -9,7 +9,6 @@ import com.hellomind.app.model.StructureType
 import com.hellomind.app.model.TaskInfo
 import com.hellomind.app.model.Topic
 import com.hellomind.app.model.TopicStyle
-import com.hellomind.app.model.toHexColor
 import com.hellomind.app.platform.ZipCodec
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -37,6 +36,7 @@ object XmindCodec {
 
     private val emojiToMarker: Map<String, String> = mapOf(
         "⭐" to "star-yellow",
+        "🔥" to "flag-orange",
         "✅" to "task-done",
         "❗" to "priority-1",
         "❓" to "symbol-question",
@@ -44,15 +44,18 @@ object XmindCodec {
         "🚀" to "flag-green",
         "🎯" to "flag-red",
         "⚠️" to "priority-2",
-        "❤️" to "heart-red"
+        "❤️" to "heart-red",
+        "📌" to "pin",
+        "⏰" to "task-oct"
     )
 
     private val markerToEmoji: Map<String, String> = mapOf(
         "star-yellow" to "⭐",
         "star-red" to "⭐",
+        "flag-orange" to "🔥",
         "task-done" to "✅",
-        "task-start" to "⏳",
-        "task-oct" to "⏳",
+        "task-start" to "⏰",
+        "task-oct" to "⏰",
         "priority-1" to "❗",
         "priority-2" to "⚠️",
         "priority-3" to "❗",
@@ -63,7 +66,8 @@ object XmindCodec {
         "smiley-smile" to "💡",
         "flag-green" to "🚀",
         "flag-red" to "🎯",
-        "heart-red" to "❤️"
+        "heart-red" to "❤️",
+        "pin" to "📌"
     )
 
     // ------------------------------------------------------------------ structure
@@ -292,7 +296,4 @@ object XmindCodec {
     }
 
     private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
-
-    @Suppress("unused")
-    private fun hexOf(v: Long): String = v.toHexColor()
 }

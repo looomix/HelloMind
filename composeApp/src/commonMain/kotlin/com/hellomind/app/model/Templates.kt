@@ -60,15 +60,15 @@ object Templates {
                     ),
                     n(
                         "让导图更好看",
-                        n("右侧面板切换 8 种结构与 10 套主题"),
+                        n("在属性面板切换 8 种结构与 10 套主题"),
                         n("为节点添加标记、标签、备注与任务进度"),
-                        n("用「联系线 / 概要 / 外框」表达关系"),
-                        n("试试左下角的大纲视图")
+                        n("用「概要 / 外框」突出关键分支"),
+                        n("打开「大纲」视图，点击即可定位主题")
                     ),
                     n(
                         "文件与分享",
                         n("保存为 .hmm 文件，随时继续编辑"),
-                        n("导出 PNG / SVG / PDF 图片与文档"),
+                        n("导出 PNG / JPEG / SVG / PDF 图片与文档"),
                         n("导入与导出 XMind、Markdown、OPML、FreeMind"),
                         n("完全离线，不上传任何数据", markers = listOf("❤️"))
                     ),
@@ -121,7 +121,7 @@ object Templates {
             sheet("SWOT 分析", StructureType.MINDMAP, "candy",
                 n(
                     "SWOT 分析",
-                    n("S 优势 Strengths", n("核心能力"), n("资源积累"), n("差异化特点"), markers = listOf("💪")),
+                    n("S 优势 Strengths", n("核心能力"), n("资源积累"), n("差异化特点"), markers = listOf("🔥")),
                     n("W 劣势 Weaknesses", n("待补短板"), n("资源缺口"), n("风险点"), markers = listOf("⚠️")),
                     n("O 机会 Opportunities", n("市场趋势"), n("用户痛点"), n("合作机会"), markers = listOf("🚀")),
                     n("T 威胁 Threats", n("竞争格局"), n("政策与合规"), n("替代方案"), markers = listOf("❗"))
@@ -205,7 +205,7 @@ object Templates {
                     n("界面层", n("画布与交互"), n("属性面板"), n("大纲视图"), n("模板中心")),
                     n("核心层", n("文档模型"), n("布局引擎"), n("渲染引擎"), n("命令与撤销")),
                     n("格式层", n("自有 .hmm 格式"), n("XMind 导入导出"), n("Markdown / OPML"), n("图片与 PDF 导出")),
-                    n("平台层", n("Windows 桌面"), n("Android 手机与平板"), n("文件对话框"), n("系统分享"))
+                    n("平台层", n("Windows 桌面"), n("Android 手机与平板"), n("文件对话框"), n("完全离线运行"))
                 )
             )
         },
