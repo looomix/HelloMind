@@ -93,7 +93,10 @@ object TextCodec {
                 }
                 trimmed.startsWith("- ") || trimmed.startsWith("* ") || trimmed.startsWith("+ ") -> {
                     val indentLevel = lead / 2
-                    val depth = max(1, (if (lastHeadingDepth < 0) 0 else lastHeadingDepth + 1) + indentLevel)
+                    // With a heading above, list items nest under it; in a pure-list document the
+                    // indentation alone decides nesting (depth 0 = top-level item).
+                    val base = if (lastHeadingDepth < 0) 0 else lastHeadingDepth + 1
+                    val depth = (base + indentLevel).coerceAtLeast(0)
                     val title = trimmed.drop(2).trim().ifEmpty { "未命名" }
                     val node = MNode(title, depth)
                     attach(node)
@@ -176,32 +179,114 @@ object TextCodec {
         fun toTopic(): Topic = Topic(id = Ids.next(), title = title, note = note, children = children.map { it.toTopic() })
     }
 
-    private fun parseOutlineXml(xml: String, tag: String, textAttr: String, fallbackTitle: String): Topic {
-        val token = Regex("<$tag\\b([^>]*?)(/?)>|</$tag>")
-        val attrRe = Regex("([\\w:.-]+)\\s*=\\s*\"([^\"]*)\"")
-        val rootHolder = arrayOfNulls<Raw>(1)
-        val stack = ArrayDeque<Raw>()
-        for (m in token.findAll(xml)) {
-            val full = m.value
-            if (full.startsWith("</")) {
-                if (stack.isNotEmpty()) stack.removeLast()
-                continue
-            }
-            val attrs = attrRe.findAll(m.groupValues[1]).associate { it.groupValues[1] to xmlUnescape(it.groupValues[2]) }
-            val title = (attrs[textAttr] ?: attrs["TEXT"] ?: attrs["text"] ?: attrs["title"] ?: "").ifBlank { "未命名" }
-            val note = attrs["_note"] ?: attrs["NOTE"] ?: ""
-            val raw = Raw(title, note)
-            if (stack.isEmpty()) {
-                if (rootHolder[0] == null) rootHolder[0] = raw
-            } else {
-                stack.last().children.add(raw)
-            }
-            val selfClosing = m.groupValues[2] == "/" || full.endsWith("/>")
-            if (!selfClosing) stack.addLast(raw)
+    /**
+ * Quote-aware scanner for OPML `<outline>` / FreeMind `<node>` trees.
+ * Handles single- and double-quoted attribute values, `>` inside attribute values, and
+ * skips comments, CDATA sections, processing instructions and DOCTYPE declarations.
+ */
+private fun parseOutlineXml(xml: String, tag: String, textAttr: String, fallbackTitle: String): Topic {
+    val rootHolder = arrayOfNulls<Raw>(1)
+    val stack = ArrayDeque<Raw>()
+    val n = xml.length
+    var i = 0
+    while (i < n) {
+        val lt = xml.indexOf('<', i)
+        if (lt < 0) break
+        if (xml.startsWith("<!--", lt)) {
+            val end = xml.indexOf("-->", lt + 4)
+            i = if (end < 0) n else end + 3
+            continue
         }
-        val rawRoot = rootHolder[0] ?: return Topic(id = Ids.next(), title = fallbackTitle.ifBlank { "导入的文档" })
-        return rawRoot.toTopic()
+        if (xml.startsWith("<![CDATA[", lt)) {
+            val end = xml.indexOf("]]>", lt + 9)
+            i = if (end < 0) n else end + 3
+            continue
+        }
+        if (xml.startsWith("<?", lt)) {
+            val end = xml.indexOf("?>", lt + 2)
+            i = if (end < 0) n else end + 2
+            continue
+        }
+        if (xml.startsWith("<!", lt)) {
+            val end = xml.indexOf('>', lt + 2)
+            i = if (end < 0) n else end + 1
+            continue
+        }
+        // Locate the closing '>' of this tag, ignoring any '>' inside quoted attribute values.
+        var j = lt + 1
+        var quote = '\u0000'
+        while (j < n) {
+            val c = xml[j]
+            if (quote != '\u0000') {
+                if (c == quote) quote = '\u0000'
+            } else if (c == '"' || c == '\'') {
+                quote = c
+            } else if (c == '>') {
+                break
+            }
+            j++
+        }
+        if (j >= n) break
+        val inner = xml.substring(lt + 1, j).trim()
+        i = j + 1
+        if (inner.isEmpty()) continue
+        if (inner.startsWith("/")) {
+            val closeName = inner.substring(1).trim().substringBefore(' ').substringBefore('\t')
+            if (closeName == tag && stack.isNotEmpty()) stack.removeLast()
+            continue
+        }
+        val selfClosing = inner.endsWith("/")
+        val body = (if (selfClosing) inner.dropLast(1) else inner).trimEnd()
+        val nameEnd = body.indexOfFirst { it.isWhitespace() }.let { if (it < 0) body.length else it }
+        val name = body.substring(0, nameEnd)
+        if (name != tag) continue
+        val attrs = parseAttrs(body.substring(nameEnd))
+        val title = (attrs[textAttr] ?: attrs["TEXT"] ?: attrs["text"] ?: attrs["title"] ?: "").ifBlank { "未命名" }
+        val note = attrs["_note"] ?: attrs["NOTE"] ?: ""
+        val raw = Raw(title, note)
+        if (stack.isEmpty()) {
+            if (rootHolder[0] == null) rootHolder[0] = raw
+        } else {
+            stack.last().children.add(raw)
+        }
+        if (!selfClosing) stack.addLast(raw)
     }
+    val rawRoot = rootHolder[0] ?: return Topic(id = Ids.next(), title = fallbackTitle.ifBlank { "导入的文档" })
+    return rawRoot.toTopic()
+}
+
+private fun parseAttrs(s: String): Map<String, String> {
+    val out = LinkedHashMap<String, String>()
+    val n = s.length
+    var i = 0
+    while (i < n) {
+        while (i < n && s[i].isWhitespace()) i++
+        if (i >= n) break
+        val nameStart = i
+        while (i < n && !s[i].isWhitespace() && s[i] != '=') i++
+        val name = s.substring(nameStart, i)
+        while (i < n && s[i].isWhitespace()) i++
+        if (i < n && s[i] == '=') {
+            i++
+            while (i < n && s[i].isWhitespace()) i++
+            if (i < n && (s[i] == '"' || s[i] == '\'')) {
+                val q = s[i]
+                i++
+                val start = i
+                while (i < n && s[i] != q) i++
+                out[name] = xmlUnescape(s.substring(start, i))
+                if (i < n) i++
+            } else {
+                val start = i
+                while (i < n && !s[i].isWhitespace()) i++
+                out[name] = xmlUnescape(s.substring(start, i))
+            }
+        } else if (name.isNotEmpty()) {
+            out[name] = ""
+        }
+    }
+    return out
+}
 
     private fun xmlEscape(s: String): String = buildString {
         for (c in s) {
