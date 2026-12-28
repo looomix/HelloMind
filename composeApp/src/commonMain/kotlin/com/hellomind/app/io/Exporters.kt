@@ -103,9 +103,11 @@ object Exporters {
     // ------------------------------------------------------------------ SVG
 
     private fun esc(s: String): String = buildString {
-        for (c in s) when (c) {
-            '&' -> append("&amp;"); '<' -> append("&lt;"); '>' -> append("&gt;")
-            '"' -> append("&quot;"); else -> append(c)
+        for (c in s) when {
+            // XML 1.0 forbids most control characters; drop them so the SVG stays well-formed.
+            c.code < 0x20 && c != '\t' && c != '\n' && c != '\r' -> Unit
+            c == '&' -> append("&amp;"); c == '<' -> append("&lt;"); c == '>' -> append("&gt;")
+            c == '"' -> append("&quot;"); else -> append(c)
         }
     }
 
@@ -289,7 +291,7 @@ object Exporters {
         }
         n.task?.let { t ->
             val c = hex(theme.branchColor(if (n.branch < 0) 0 else n.branch))
-            val barW = max(60f, kotlin.math.min(n.w - 32f, n.w - 28f))
+            val barW = max(24f, n.w - if (isTable) 32f else 28f).coerceAtMost((n.w - 8f).coerceAtLeast(8f))
             val barX = if (isTable) n.x + 16f else n.x + (n.w - barW) / 2f
             val barY = ty + 5f
             sb.append("<rect x=\"${fmt(barX)}\" y=\"${fmt(barY)}\" width=\"${fmt(barW)}\" height=\"5\" rx=\"2.5\" fill=\"$c\" fill-opacity=\"0.16\"/>")
