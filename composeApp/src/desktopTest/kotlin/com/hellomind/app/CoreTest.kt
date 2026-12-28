@@ -319,7 +319,8 @@ class CoreTest {
         val content = """[{"id":"s","title":"T","rootTopic":{"id":"r","title":"R","children":{"attached":[{"id":"a","title":"A","markers":[{"markerId":"star-yellow"},{"markerId":"star-yellow"},{"markerId":"unknown-weird"},{"markerId":"task-start"}]}]}}}]"""
         val doc = XmindCodec.importContentArrayChecked(content)
         val a = doc.sheets[0].root.children[0]
-        assertEquals(listOf("⭐"), a.markers)
+        // star-yellow is deduplicated, unknown-weird is dropped, task-start maps onto the palette's alarm clock
+        assertEquals(listOf("⭐", "⏰"), a.markers)
 
         val notZip = assertFailsWith<IllegalArgumentException> { XmindCodec.importChecked("hello".encodeToByteArray()) }
         assertTrue(notZip.message!!.contains(".xmind"))
@@ -423,5 +424,102 @@ class CoreTest {
         st.addLabel("标签A")
         assertEquals(afterFirst, st.doc)
         assertEquals("标签已存在", st.toast)
+    }
+
+    // ------------------------------------------------------------------ review-round tests
+
+    @Test
+    fun saveTargetNeverOverwritesForeignFormats() {
+        val st = EditorState()
+        st.openDoc("plan.xmind", MindMapDoc(sheets = listOf(sampleSheet())))
+        // Saving a document opened from .xmind / .md must produce a .hmm file, not overwrite the source.
+        val target = st.saveTargetName()
+        assertTrue(target.endsWith(".hmm"), "target: $target")
+        assertFalse(target.endsWith(".xmind"), "target: $target")
+        assertEquals("测试导图.hmm", target)
+
+        st.openDoc("notes.hmm", MindMapDoc(sheets = listOf(sampleSheet())))
+        assertEquals("notes.hmm", st.saveTargetName())
+        st.markSaved("notes.hmm")
+        assertEquals("notes.hmm", st.saveTargetName())
+    }
+
+    @Test
+    fun discardToHomeDropsAbandonedDocument() {
+        val st = EditorState()
+        val root = st.sheet.root
+        st.toggleBold() // root bold by default → dirty
+        assertTrue(st.dirty)
+        st.discardToHome()
+        assertFalse(st.dirty)
+        assertEquals(com.hellomind.app.state.Screen.HOME, st.screen)
+        assertFalse(st.canUndo)
+        assertTrue(st.toast == null)
+        // The fresh blank document must not carry the discarded one's edits.
+        assertTrue(st.sheet.root.id != root.id)
+        assertEquals(false, st.selectedId == null)
+    }
+
+    @Test
+    fun inlineCanvasEditIsCommittedOnSavePath() {
+        val st = EditorState()
+        val child = st.sheet.root.children.first()
+        st.select(child.id)
+        st.startEdit(child.id)
+        st.editingDraft = "直接输入的新标题"
+        assertNotNull(st.editingId)
+        st.commitEdit()
+        assertEquals(null, st.editingId)
+        assertEquals("直接输入的新标题", st.sheet.root.findById(child.id)!!.title)
+        assertTrue(st.dirty)
+        st.undo()
+        assertEquals(child.title, st.sheet.root.findById(child.id)!!.title)
+    }
+
+    @Test
+    fun markdownHashWithoutSpaceIsNotAHeading() {
+        val s = TextCodec.importMarkdown("# 主题\n#标签不是标题\n- 子项\n")
+        assertEquals("主题", s.root.title)
+        assertEquals(listOf("子项"), s.root.children.map { it.title })
+        assertTrue(s.root.note.contains("#标签不是标题"))
+
+        val s2 = TextCodec.importMarkdown("### 三级标题\n正文\n")
+        assertEquals("三级标题", s2.root.title)
+        assertEquals(0, s2.root.children.size)
+    }
+
+    @Test
+    fun xmlAndSvgStripIllegalControlCharacters() {
+        val sheet = sampleSheet().let { s ->
+            s.copy(title = "标题\u0001带控制符", root = s.root.copy(title = "A\u0002B"))
+        }
+        val opml = TextCodec.exportOpml(sheet)
+        assertFalse(opml.contains('\u0001'))
+        assertFalse(opml.contains('\u0002'))
+        val mm = TextCodec.exportFreeMind(sheet)
+        assertFalse(mm.contains('\u0001'))
+        val svg = Exporters.exportSvg(MapLayoutEngine.layout(sheet), Themes.byId(sheet.themeId), sheet.structure)
+        assertFalse(svg.contains('\u0001'))
+        assertFalse(svg.contains('\u0002'))
+    }
+
+    @Test
+    fun xmindKeepsEveryPaletteMarker() {
+        val palette = com.hellomind.app.model.MARKER_PALETTE.map { it.first }
+        val root = topic(title = "根", children = listOf(topic(title = "全标记", markers = palette)))
+        val doc = MindMapDoc(sheets = listOf(Sheet(id = "s1", title = "标记", root = root)))
+        val back = XmindCodec.importChecked(XmindCodec.export(doc))!!
+        assertEquals(palette, back.sheets.first().root.children.first().markers)
+    }
+
+    @Test
+    fun exportMenuCoversAllAdvertisedFormats() {
+        val exts = ExportKind.entries.map { it.ext }.toSet()
+        assertEquals(setOf("png", "jpg", "svg", "pdf", "md", "opml", "mm", "xmind"), exts)
+        val jpg = Exporters.exportJpeg(
+            MapLayoutEngine.layout(sampleSheet()), Themes.byId("aurora"), StructureType.MINDMAP, 1f
+        )
+        assertEquals(0xFF.toByte(), jpg[0])
+        assertEquals(0xD8.toByte(), jpg[1])
     }
 }
