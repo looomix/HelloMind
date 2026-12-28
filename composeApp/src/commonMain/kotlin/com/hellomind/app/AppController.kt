@@ -275,7 +275,7 @@ class AppController(
             e.key == Key.Tab -> { state.addChild(); true }
             e.key == Key.Enter && !ctrl -> { state.addSibling(); true }
             e.key == Key.Delete -> { state.deleteSelected(); true }
-            e.key == Key.ESCAPE -> {
+            e.key == Key.Escape -> {
                 if (state.searchQuery.isNotEmpty()) state.searchQuery = "" else state.select(null)
                 true
             }
