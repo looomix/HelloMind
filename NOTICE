@@ -1,0 +1,14 @@
+HelloMind
+Copyright 2026 HelloMind contributors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+HelloMind is an original implementation. It does not include or link any source code,
+assets or binaries from XMind or any other proprietary mind-mapping product. The ".xmind"
+import / export features operate on publicly documented file container structures purely
+for interoperability, and ".hmm" is HelloMind's own open document format.
+
+Third-party libraries used at build / run time are distributed under their own licenses:
+  - Kotlin standard library, kotlinx.coroutines, kotlinx.serialization (Apache-2.0)
+  - Compose Multiplatform, Skiko (Apache-2.0)
+  - AndroidX libraries (Apache-2.0)

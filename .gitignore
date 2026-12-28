@@ -1,0 +1,23 @@
+# Gradle
+.gradle/
+build/
+**/build/
+.kotlin/
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+
+# Local machine config
+local.properties
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs / screenshots
+*.log
+captures/
