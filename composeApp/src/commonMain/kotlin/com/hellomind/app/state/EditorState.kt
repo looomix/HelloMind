@@ -161,6 +161,7 @@ class EditorState {
         dirty = false
         undoStack.clear()
         redoStack.clear()
+        lastCoalesceKey = null
         selectedId = s.root.id
         editingId = null
         searchQuery = ""
@@ -177,6 +178,7 @@ class EditorState {
         dirty = true
         undoStack.clear()
         redoStack.clear()
+        lastCoalesceKey = null
         selectedId = sheet.root.id
         editingId = null
         searchQuery = ""
@@ -193,6 +195,7 @@ class EditorState {
         dirty = false
         undoStack.clear()
         redoStack.clear()
+        lastCoalesceKey = null
         selectedId = sheet.root.id
         editingId = null
         searchQuery = ""
@@ -211,6 +214,7 @@ class EditorState {
         dirty = true
         undoStack.clear()
         redoStack.clear()
+        lastCoalesceKey = null
         selectedId = sheet.root.id
         editingId = null
         searchQuery = ""
@@ -218,6 +222,27 @@ class EditorState {
         showTemplates = false
         fitToken++
         toast("已恢复上次未保存的编辑")
+    }
+
+    /**
+     * Leave the editor for the home screen and drop the in-memory document, so a later
+     * "new / open / template" from home does not ask again about changes the user already discarded.
+     */
+    fun discardToHome() {
+        val s = blankSheet()
+        doc = MindMapDoc(sheets = listOf(s))
+        savedDoc = doc
+        sheetIndex = 0
+        fileName = null
+        dirty = false
+        undoStack.clear()
+        redoStack.clear()
+        lastCoalesceKey = null
+        selectedId = s.root.id
+        editingId = null
+        searchQuery = ""
+        showTemplates = false
+        screen = Screen.HOME
     }
 
     fun markSaved(name: String) {
@@ -228,10 +253,23 @@ class EditorState {
         toast("已保存：$name")
     }
 
-    fun suggestedHmmName(): String = DocCodec.sanitizeFileName(sheet.title.ifBlank { "未命名导图" }) + "." + DocCodec.EXTENSION
+    /** Current sheet title turned into a safe file name (no extension). */
+    fun safeSheetTitle(): String = DocCodec.sanitizeFileName(sheet.title.ifBlank { "未命名导图" })
+
+    fun suggestedHmmName(): String = safeSheetTitle() + "." + DocCodec.EXTENSION
+
+    /**
+     * File name used by "save". The document is always written as `.hmm`, so saving a document
+     * that was opened from `.xmind` / `.md` / ... must not overwrite the source file with ZIP data.
+     */
+    fun saveTargetName(): String {
+        val cur = fileName
+        return if (cur != null && cur.endsWith("." + DocCodec.EXTENSION, ignoreCase = true)) cur else suggestedHmmName()
+    }
 
     fun setSheetTitle(title: String) {
         val t = title.trim().ifEmpty { "未命名导图" }
+        if (sheet.title == t) return
         edit { it.copy(title = t) }
     }
 

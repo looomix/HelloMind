@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -265,6 +266,13 @@ fun SoftTextField(
     val shape = RoundedCornerShape(10.dp)
     val tracker = LocalEditorState.current
     var focused by remember { mutableStateOf(false) }
+    // If the field is removed while focused (switching screens, closing a panel, picking another
+    // topic), release its focus slot so global shortcuts are not disabled forever.
+    DisposableEffect(tracker) {
+        onDispose {
+            if (focused) tracker?.onInputFocus(false)
+        }
+    }
     Box(
         modifier
             .clip(shape)
