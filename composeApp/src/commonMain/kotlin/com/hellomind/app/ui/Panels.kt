@@ -10,9 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,15 +47,15 @@ import com.hellomind.app.model.toHexColor
 import com.hellomind.app.state.EditorState
 
 @Composable
-fun OutlinePanel(state: EditorState, modifier: Modifier = Modifier) {
+fun OutlinePanel(state: EditorState, modifier: Modifier = Modifier, onClose: (() -> Unit)? = null) {
     val rows = state.sheet.root.flattenVisible()
     Column(
-        modifier.width(256.dp).fillMaxHeight()
+        modifier.fillMaxHeight()
             .background(MaterialTheme.colorScheme.surface)
             .padding(horizontal = 10.dp)
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp),
+            Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -65,9 +63,13 @@ fun OutlinePanel(state: EditorState, modifier: Modifier = Modifier) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f)
             )
             Text("${rows.size} 个主题", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (onClose != null) {
+                HSpace(6.dp)
+                ToolButton("关闭", onClick = onClose)
+            }
         }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
-            items(rows) { pair ->
+        LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = 16.dp)) {
+            items(rows, key = { it.first.id }) { pair ->
                 val (topic, depth) = pair
                 val selected = topic.id == state.selectedId
                 Row(
@@ -80,7 +82,7 @@ fun OutlinePanel(state: EditorState, modifier: Modifier = Modifier) {
                             state.focusId = topic.id
                             state.focusToken++
                         }
-                        .padding(vertical = 6.dp, horizontal = 6.dp),
+                        .padding(vertical = 8.dp, horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (topic.children.isNotEmpty()) {
@@ -109,20 +111,25 @@ fun OutlinePanel(state: EditorState, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun InspectorPanel(state: EditorState, modifier: Modifier = Modifier) {
+fun InspectorPanel(state: EditorState, modifier: Modifier = Modifier, onClose: (() -> Unit)? = null) {
     val theme = state.theme
     val sel: Topic? = state.selected
     Column(
-        modifier.width(308.dp).fillMaxHeight()
+        modifier.fillMaxHeight()
             .background(MaterialTheme.colorScheme.surface)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 14.dp)
     ) {
-        Text(
-            "属性面板", fontSize = 13.sp, fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 14.dp)
-        )
+        Row(
+            Modifier.fillMaxWidth().padding(top = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "属性面板", fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f)
+            )
+            if (onClose != null) ToolButton("关闭", onClick = onClose)
+        }
 
         // ---------------- structure ----------------
         SectionLabel("结构")
@@ -155,7 +162,7 @@ fun InspectorPanel(state: EditorState, modifier: Modifier = Modifier) {
                                 RoundedCornerShape(10.dp)
                             )
                             .clickable { state.setTheme(t.id) }
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                            .padding(horizontal = 8.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
@@ -191,7 +198,8 @@ fun InspectorPanel(state: EditorState, modifier: Modifier = Modifier) {
                 value = sel.title,
                 onValueChange = { v -> state.updateSelected("title") { it.copy(title = v) } },
                 placeholder = "主题文字",
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                onFocusLost = { state.finishTitleSession() }
             )
             VSpace(8.dp)
 
@@ -204,7 +212,7 @@ fun InspectorPanel(state: EditorState, modifier: Modifier = Modifier) {
                 HSpace(8.dp)
                 SelectChip("B 加粗", selected = curBold, onClick = { state.toggleBold() })
                 HSpace(6.dp)
-                ToolButton("默认", onClick = { state.setFontSize(null); state.updateSelected { it.copy(style = it.style?.copy(bold = null)) } })
+                ToolButton("默认", onClick = { state.resetFontStyle() })
             }
             VSpace(8.dp)
 
@@ -245,19 +253,22 @@ fun InspectorPanel(state: EditorState, modifier: Modifier = Modifier) {
             Text("标签", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             VSpace(4.dp)
             if (sel.labels.isNotEmpty()) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    sel.labels.take(3).forEach { lb ->
-                        Box(
-                            Modifier.clip(RoundedCornerShape(9.dp))
-                                .background(Brand.Indigo.copy(alpha = 0.12f))
-                                .clickable { state.removeLabel(lb) }
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            Text("$lb  ×", fontSize = 11.sp, color = Brand.Indigo, fontWeight = FontWeight.SemiBold)
+                sel.labels.chunked(3).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        row.forEach { lb ->
+                            Box(
+                                Modifier.clip(RoundedCornerShape(9.dp))
+                                    .background(Brand.Indigo.copy(alpha = 0.12f))
+                                    .clickable { state.removeLabel(lb) }
+                                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                            ) {
+                                Text("$lb  ×", fontSize = 11.sp, color = Brand.Indigo, fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
+                    VSpace(4.dp)
                 }
-                VSpace(6.dp)
+                VSpace(2.dp)
             }
             LabelAdder(state)
 
@@ -270,7 +281,8 @@ fun InspectorPanel(state: EditorState, modifier: Modifier = Modifier) {
                 placeholder = "为这个主题补充说明…",
                 singleLine = false,
                 minHeight = 68.dp,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                onFocusLost = { state.breakCoalesce() }
             )
             VSpace(8.dp)
 
@@ -280,7 +292,8 @@ fun InspectorPanel(state: EditorState, modifier: Modifier = Modifier) {
                 value = sel.hyperlink,
                 onValueChange = { v -> state.updateSelected("link") { it.copy(hyperlink = v) } },
                 placeholder = "https://example.com",
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                onFocusLost = { state.breakCoalesce() }
             )
             VSpace(8.dp)
 
@@ -335,26 +348,31 @@ private fun SwatchRow(
     onPick: (Long?) -> Unit,
     allowDefault: Boolean = false
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         colors.forEach { c ->
             val active = current != null && (current and 0xFFFFFFL) == (c and 0xFFFFFFL)
+            // 36dp touch target around a 24dp visual swatch.
             Box(
-                Modifier.size(24.dp).clip(CircleShape)
-                    .background(c.toColor())
-                    .border(
-                        if (active) 2.5.dp else 1.dp,
-                        if (active) Brand.Indigo else MaterialTheme.colorScheme.outline,
-                        CircleShape
-                    )
-                    .clickable { onPick(c) }
-            )
+                Modifier.size(36.dp).clip(CircleShape).clickable { onPick(c) },
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    Modifier.size(24.dp).clip(CircleShape)
+                        .background(c.toColor())
+                        .border(
+                            if (active) 2.5.dp else 1.dp,
+                            if (active) Brand.Indigo else MaterialTheme.colorScheme.outline,
+                            CircleShape
+                        )
+                )
+            }
         }
         if (allowDefault) {
             Box(
-                Modifier.height(24.dp).clip(RoundedCornerShape(8.dp))
+                Modifier.padding(start = 2.dp).clip(RoundedCornerShape(8.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
                     .clickable { onPick(null) }
-                    .padding(horizontal = 8.dp),
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text("默认", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
