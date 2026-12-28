@@ -1,12 +1,9 @@
 package com.hellomind.app.io
 
 import com.hellomind.app.model.MindMapDoc
-import com.hellomind.app.model.Sheet
-import com.hellomind.app.model.Topic
 import com.hellomind.app.platform.ZipCodec
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -120,12 +117,6 @@ object DocCodec {
         }
     }
 
-    fun docTitle(doc: MindMapDoc): String = doc.sheets.firstOrNull()?.title?.ifBlank { "未命名导图" } ?: "未命名导图"
-
-    fun renameSheet(doc: MindMapDoc, index: Int): MindMapDoc = doc
-
-    fun newDoc(sheet: Sheet): MindMapDoc = MindMapDoc(sheets = listOf(sheet))
-
     fun sanitizeFileName(name: String): String {
         val base = name.trim().ifEmpty { "未命名导图" }
         var out = buildString {
@@ -158,10 +149,4 @@ object DocCodec {
     }
 
     private val DOS_RESERVED = setOf("CON", "PRN", "AUX", "NUL")
-
-    @Suppress("unused")
-    private fun emptyJson(): JsonObject = buildJsonObject { }
-
-    @Suppress("unused")
-    private fun topicTitle(t: Topic): String = t.title
 }

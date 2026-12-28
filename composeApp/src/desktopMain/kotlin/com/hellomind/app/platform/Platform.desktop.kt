@@ -25,6 +25,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import javax.swing.JFileChooser
+import javax.swing.JOptionPane
 import javax.swing.filechooser.FileNameExtensionFilter
 
 actual object ZipCodec {
@@ -182,12 +183,33 @@ actual fun rememberFileGate(): FileGate {
                     if (ext.isNotEmpty() && !f.name.lowercase().endsWith("." + ext.lowercase())) {
                         f = File(f.parentFile ?: homeDir, f.name + "." + ext)
                     }
+                    if (f.exists()) {
+                        val choice = JOptionPane.showConfirmDialog(
+                            null,
+                            "“${f.name}” 已存在，要覆盖它吗？",
+                            "确认覆盖",
+                            JOptionPane.YES_NO_OPTION,
+                            JOptionPane.WARNING_MESSAGE
+                        )
+                        if (choice != JOptionPane.YES_OPTION) {
+                            onDone(false)
+                            return
+                        }
+                    }
                     val target = f
                     scope.launch {
                         val res = withContext(Dispatchers.IO) {
                             runCatching {
                                 target.parentFile?.mkdirs()
-                                target.writeBytes(bytes)
+                                // Write next to the target first, then move atomically, so a crash or
+                                // full disk mid-write never leaves the existing document truncated.
+                                val tmp = File(target.parentFile ?: homeDir, target.name + ".part")
+                                tmp.writeBytes(bytes)
+                                runCatching { Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING) }
+                                    .onFailure {
+                                        runCatching { tmp.copyTo(target, overwrite = true) }
+                                        runCatching { tmp.delete() }
+                                    }
                             }
                         }
                         if (res.isSuccess) onDone(true)

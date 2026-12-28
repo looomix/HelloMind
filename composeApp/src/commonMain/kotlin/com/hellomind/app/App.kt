@@ -3,15 +3,23 @@ package com.hellomind.app
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.hellomind.app.io.DocCodec
 import com.hellomind.app.model.Themes
 import com.hellomind.app.platform.AppStorage
@@ -21,6 +29,7 @@ import com.hellomind.app.platform.rememberFileGate
 import com.hellomind.app.state.EditorState
 import com.hellomind.app.state.Screen
 import com.hellomind.app.ui.AboutDialog
+import com.hellomind.app.ui.Brand
 import com.hellomind.app.ui.EditorScreen
 import com.hellomind.app.ui.HelloMindTheme
 import com.hellomind.app.ui.HomeScreen
@@ -36,6 +45,7 @@ import kotlinx.coroutines.withContext
 
 enum class ExportKind(val label: String, val ext: String, val mime: String) {
     PNG("PNG 图片", "png", "image/png"),
+    JPEG("JPEG 图片", "jpg", "image/jpeg"),
     SVG("SVG 矢量图", "svg", "image/svg+xml"),
     PDF("PDF 文档", "pdf", "application/pdf"),
     MARKDOWN("Markdown 大纲", "md", "text/markdown"),
@@ -101,6 +111,24 @@ fun App(launchMode: String? = null, externalController: AppController? = null) {
                 if (showRename) RenameDialog(state) { controller.showRename = false }
                 UnsavedChangesDialog(controller)
                 RecoveryDialog(controller)
+
+                // Toast host lives above both screens so messages from home actions
+                // (open/import failures, copied links) are visible too.
+                val toastMsg = state.toast
+                if (toastMsg != null) {
+                    LaunchedEffect(toastMsg) {
+                        delay(2200)
+                        if (state.toast == toastMsg) state.toast = null
+                    }
+                    Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp)) {
+                        Box(
+                            Modifier.clip(RoundedCornerShape(12.dp)).background(Brand.Ink.copy(alpha = 0.92f))
+                                .padding(horizontal = 16.dp, vertical = 9.dp)
+                        ) {
+                            Text(toastMsg, color = Color.White, fontSize = 12.5.sp)
+                        }
+                    }
+                }
             }
             PlatformBackHandler(
                 enabled = state.screen == Screen.EDITOR || state.showTemplates || state.showAbout ||

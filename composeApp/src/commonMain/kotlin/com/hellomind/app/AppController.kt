@@ -89,6 +89,9 @@ class AppController(
     // ------------------------------------------------------------------ unsaved-changes guard
 
     private fun guard(proceed: () -> Unit) {
+        // A canvas inline edit lives in editingDraft until committed: fold it into the document
+        // first so the dirty check below and the following action never lose what was typed.
+        state.commitEdit()
         if (state.dirty) {
             pendingAction = proceed
             showUnsaved = true
@@ -128,7 +131,10 @@ class AppController(
     }
 
     fun goHome() {
-        guard { state.screen = Screen.HOME }
+        guard {
+            state.discardToHome()
+            clearSnapshotAsync()
+        }
     }
 
     fun newBlank() {
@@ -181,6 +187,8 @@ class AppController(
             onDone?.invoke(false)
             return
         }
+        // Commit any in-progress canvas edit so the saved bytes match what the user sees.
+        state.commitEdit()
         val bytes = try {
             DocCodec.writeHmm(state.doc)
         } catch (t: Throwable) {
@@ -188,7 +196,7 @@ class AppController(
             onDone?.invoke(false)
             return
         }
-        val name = state.fileName ?: state.suggestedHmmName()
+        val name = state.saveTargetName()
         g.saveFile(
             name,
             bytes,
@@ -214,16 +222,19 @@ class AppController(
             state.toast("文件功能尚未就绪")
             return
         }
+        // Fold an active inline edit into the document so exports include the latest text.
+        state.commitEdit()
         val sheet = state.sheet
         val theme = state.theme
         val doc = state.doc
-        val fileName = DocCodec.sanitizeFileName(sheet.title.ifBlank { "未命名导图" }) + "." + kind.ext
+        val fileName = state.safeSheetTitle() + "." + kind.ext
         state.toast("正在导出 ${kind.label}…")
         scope.launch {
             val res = withContext(Dispatchers.Default) {
                 runCatching {
                     when (kind) {
                         ExportKind.PNG -> Exporters.exportPng(MapLayoutEngine.layout(sheet), theme, sheet.structure, 2f)
+                        ExportKind.JPEG -> Exporters.exportJpeg(MapLayoutEngine.layout(sheet), theme, sheet.structure, 2f)
                         ExportKind.SVG -> Exporters.exportSvg(MapLayoutEngine.layout(sheet), theme, sheet.structure).encodeToByteArray()
                         ExportKind.PDF -> Exporters.exportPdf(MapLayoutEngine.layout(sheet), theme, sheet.structure, 2f)
                         ExportKind.MARKDOWN -> TextCodec.exportMarkdown(sheet).encodeToByteArray()
@@ -274,7 +285,7 @@ class AppController(
             e.key == Key.F2 -> { state.startEdit(); true }
             e.key == Key.Tab -> { state.addChild(); true }
             e.key == Key.Enter && !ctrl -> { state.addSibling(); true }
-            e.key == Key.Delete -> { state.deleteSelected(); true }
+            e.key == Key.Delete || e.key == Key.Backspace -> { state.deleteSelected(); true }
             e.key == Key.Escape -> {
                 if (state.searchQuery.isNotEmpty()) state.searchQuery = "" else state.select(null)
                 true
