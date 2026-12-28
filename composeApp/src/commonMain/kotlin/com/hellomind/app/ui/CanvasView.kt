@@ -3,20 +3,19 @@ package com.hellomind.app.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,259 +28,316 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.isShiftPressed
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.hellomind.app.layout.MapLayout
-import com.hellomind.app.layout.MapNode
-import com.hellomind.app.model.MindTheme
+import com.hellomind.app.layout.MapLayoutEngine
+import com.hellomind.app.layout.drawMindMap
+import com.hellomind.app.model.Boundary
+import com.hellomind.app.model.MarkerPalette
+import com.hellomind.app.model.Sheet
 import com.hellomind.app.model.StructureType
-import com.hellomind.app.model.toColor
+import com.hellomind.app.model.Topic
+import com.hellomind.app.model.findById
+import com.hellomind.app.model.findParentOf
+import com.hellomind.app.model.filterVisible
 import com.hellomind.app.render.DrawOptions
-import com.hellomind.app.render.Renderer
-import com.hellomind.app.render.drawMindMap
 import com.hellomind.app.state.EditorState
-import kotlin.math.min
-
-class ViewportState {
-    var scale by mutableStateOf(1f)
-    var offset by mutableStateOf(Offset.Zero)
-}
+import kotlin.math.floor
 
 @Composable
-fun MindMapCanvas(
-    layout: MapLayout,
-    theme: MindTheme,
-    state: EditorState,
-    searchMatches: Set<String>,
-    modifier: Modifier = Modifier,
-    onInteract: () -> Unit = {}
-) {
-    val vp = remember { ViewportState() }
-    var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+fun MindMapCanvas(state: EditorState, modifier: Modifier = Modifier) {
+    val sheet = state.sheet
+    val theme = state.theme
     val measurer = rememberTextMeasurer()
-    val layoutState = rememberUpdatedState(layout)
-    val themeState = rememberUpdatedState(theme)
-    val focusManager = LocalFocusManager.current
+    val density = LocalDensity.current
 
-    fun fit() {
+    val layout = remember(sheet, theme.id) { MapLayoutEngine.layout(sheet) }
+    val drawOptions = remember(theme) { DrawOptions(theme = theme) }
+
+    val card = MaterialTheme.colorScheme.surface
+    val bg = MaterialTheme.colorScheme.background
+    val ink = MaterialTheme.colorScheme.onSurface
+    val primary = MaterialTheme.colorScheme.primary
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+
+    var zoom by remember { mutableStateOf(1f) }
+    var pan by remember { mutableStateOf(Offset.Zero) }
+    var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+    var laidOutOnce by remember { mutableStateOf(false) }
+    var dragMoved by remember { mutableStateOf(false) }
+
+    fun clampZoom(z: Float): Float = z.coerceIn(0.15f, 4f)
+
+    fun fit(sz: IntSize) {
+        if (layout.bounds.width <= 0f || layout.bounds.height <= 0f || sz.width <= 0 || sz.height <= 0) return
+        val pad = with(density) { 44.dp.toPx() }
+        val availW = (sz.width - pad * 2).coerceAtLeast(1f)
+        val availH = (sz.height - pad * 2).coerceAtLeast(1f)
+        val z = minOf(availW / layout.bounds.width, availH / layout.bounds.height).coerceIn(0.15f, 1f)
+        zoom = z
+        pan = Offset(
+            (sz.width - layout.bounds.width * z) / 2f - layout.bounds.left * z,
+            (sz.height - layout.bounds.height * z) / 2f - layout.bounds.top * z
+        )
+    }
+
+    fun zoomBy(factor: Float, around: Offset) {
+        val old = zoom
+        val next = clampZoom(old * factor)
+        if (next == old) return
+        pan = Offset(
+            around.x - (around.x - pan.x) * (next / old),
+            around.y - (around.y - pan.y) * (next / old)
+        )
+        zoom = next
+    }
+
+    fun zoomTo100() {
+        val sz = canvasSize
+        if (sz.width <= 0 || sz.height <= 0) { zoom = 1f; return }
+        val c = Offset(sz.width / 2f, sz.height / 2f)
+        zoomBy(clampZoom(1f) / zoom, c)
+    }
+
+    fun focusOn(id: String) {
+        val n = layout.node(id) ?: return
         val sz = canvasSize
         if (sz.width <= 0 || sz.height <= 0) return
-        val b = layoutState.value.bounds
-        if (b.w <= 0f || b.h <= 0f) return
-        val sc = (min(sz.width / b.w, sz.height / b.h) * 0.94f).coerceIn(0.12f, 1.05f)
-        vp.scale = sc
-        vp.offset = Offset((sz.width - b.w * sc) / 2f - b.x * sc, (sz.height - b.h * sc) / 2f - b.y * sc)
+        val target = Offset(sz.width / 2f, sz.height / 2f)
+        pan = Offset(target.x - n.x * zoom, target.y - n.y * zoom)
     }
 
-    fun zoomBy(factor: Float, pivot: Offset) {
-        val old = vp.scale
-        val ns = (old * factor).coerceIn(0.12f, 4f)
-        val k = ns / old
-        vp.offset = pivot - (pivot - vp.offset) * k
-        vp.scale = ns
+    LaunchedEffect(state.fitToken) {
+        val sz = canvasSize
+        if (sz.width > 0 && sz.height > 0) fit(sz)
     }
-
-    LaunchedEffect(state.fitToken, canvasSize) {
-        if (canvasSize.width > 0 && canvasSize.height > 0) fit()
-    }
-
     LaunchedEffect(state.focusToken) {
-        val id = state.focusId ?: return@LaunchedEffect
-        val n = layoutState.value.node(id) ?: return@LaunchedEffect
-        if (canvasSize.width > 0) {
-            vp.offset = Offset(
-                canvasSize.width / 2f - (n.x + n.w / 2f) * vp.scale,
-                canvasSize.height / 2f - (n.y + n.h / 2f) * vp.scale
-            )
-        }
+        state.focusId?.let { focusOn(it) }
+    }
+    LaunchedEffect(sheet.id, sheet.structure) {
+        laidOutOnce = false
     }
 
-    val editNode = state.editingId?.let { layout.node(it) }
+    // Expose zoom/pan to other UI through derived values stored in a holder would be overkill;
+    // we keep the zoom readout in state via a simple mutable callback list.
+    val zoomState = remember { mutableStateOf(1f) }
+    zoomState.value = zoom
+    ZoomBus.current = zoomState
 
-    Box(
-        modifier
-            .onSizeChanged { canvasSize = it }
-            .pointerInput(Unit) {
-                detectTapGestures(
-                    onTap = { pos ->
-                        onInteract()
-                        if (state.editingId != null) state.commitEdit()
-                        val w = (pos - vp.offset) / vp.scale
-                        val hit = layoutState.value.hitTest(w.x, w.y)
-                        if (hit != null) state.select(hit.id) else state.select(null)
-                    },
-                    onDoubleTap = { pos ->
-                        onInteract()
-                        val w = (pos - vp.offset) / vp.scale
-                        val hit = layoutState.value.hitTest(w.x, w.y)
-                        if (hit != null) state.startEdit(hit.id)
+    Box(modifier.fillMaxSize().clipToBounds()) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val wPx = constraints.maxWidth.toFloat()
+            val hPx = constraints.maxHeight.toFloat()
+            Box(
+                Modifier.fillMaxSize().onSizeChanged { sz ->
+                    canvasSize = sz
+                    if (!laidOutOnce && sz.width > 0 && sz.height > 0) {
+                        laidOutOnce = true
+                        fit(sz)
                     }
-                )
-            }
-            .pointerInput(Unit) {
-                detectTransformGestures { centroid, pan, zoom, _ ->
-                    val old = vp.scale
-                    val ns = (old * zoom).coerceIn(0.12f, 4f)
-                    val k = ns / old
-                    vp.offset = centroid - (centroid - vp.offset) * k + pan
-                    vp.scale = ns
                 }
-            }
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val e = awaitPointerEvent()
-                        if (e.type == PointerEventType.Scroll) {
-                            val ch = e.changes.firstOrNull() ?: continue
-                            val dy = ch.scrollDelta.y
-                            if (dy != 0f) {
-                                zoomBy(if (dy > 0f) 0.88f else 1.14f, ch.position)
-                                ch.consume()
+            ) {
+                Canvas(
+                    Modifier.fillMaxSize().pointerInput(layout, sheet.id) {
+                        detectTapGestures(
+                            onTap = { pos ->
+                                val world = (pos - pan) / zoom
+                                val t = layout.hitTest(world)
+                                if (state.editingId != null) state.commitEdit()
+                                state.select(t?.id)
+                            },
+                            onDoubleTap = { pos ->
+                                val world = (pos - pan) / zoom
+                                val t = layout.hitTest(world)
+                                if (t != null) {
+                                    state.select(t.id)
+                                    state.startEdit(t.id)
+                                }
+                            }
+                        )
+                    }.pointerInput(Unit) {
+                        detectDragGestures(
+                            onDragStart = { dragMoved = false },
+                            onDrag = { change, amount ->
+                                change.consume()
+                                if (amount.getDistance() > 0.5f) dragMoved = true
+                                pan += amount
+                            }
+                        )
+                    }.pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val scrollDelta = event.changes.sumOf { it.scrollDelta.y.toDouble() }.toFloat()
+                                if (scrollDelta != 0f) {
+                                    val pos = event.changes.first().position
+                                    // Exponential while keeping trackpad-friendly small steps.
+                                    val factor = 1.14f.pow(-scrollDelta.coerceIn(-6f, 6f))
+                                    zoomBy(factor, pos)
+                                    event.changes.forEach { it.consume() }
+                                }
                             }
                         }
                     }
+                ) {
+                    drawRect(bg)
+                    withTransform({
+                        translate(pan.x, pan.y)
+                        scale(zoom, zoom, pivot = Offset.Zero)
+                    }) {
+                        val viewLeft = -pan.x / zoom
+                        val viewTop = -pan.y / zoom
+                        val viewW = size.width / zoom
+                        val viewH = size.height / zoom
+                        val visible = Rect(viewLeft - 120f, viewTop - 120f, viewLeft + viewW + 120f, viewTop + viewH + 120f)
+                        drawMindMap(
+                            layout = layout,
+                            sheet = sheet,
+                            style = drawOptions,
+                            measurer = measurer,
+                            density = Density(density.density, 1f),
+                            options = DrawOptions(theme = theme, viewport = visible)
+                        )
+                    }
+                }
+
+                // Inline title editor for the selected topic
+                val editing = state.editingId
+                if (editing != null) {
+                    val node = layout.node(editing)
+                    val topic = sheet.root.findById(editing)
+                    if (node != null && topic != null) {
+                        val screenX = node.x * zoom + pan.x
+                        val screenY = node.y * zoom + pan.y
+                        val wDp = (node.w * zoom).toDp()
+                        val hDp = (node.h * zoom).toDp()
+                        val xDp = screenX.toDp() - wDp / 2f
+                        val yDp = screenY.toDp() - hDp / 2f
+                        TopicEditor(
+                            topic = topic,
+                            sheet = sheet,
+                            theme = theme,
+                            width = wDp,
+                            height = hDp,
+                            modifier = Modifier.align(Alignment.TopStart).offset(xDp, yDp),
+                            onDone = { text -> state.commitEdit(text) },
+                            onCancel = { state.cancelEdit() }
+                        )
+                    }
                 }
             }
-    ) {
-        Canvas(Modifier.fillMaxSize()) {
-            drawRect(themeState.value.bg.toColor())
-            withTransform({
-                translate(vp.offset.x, vp.offset.y)
-                scale(vp.scale, vp.scale, pivot = Offset.Zero)
-            }) {
-                drawMindMap(
-                    layoutState.value, themeState.value, measurer,
-                    DrawOptions(
-                        selectedIds = setOfNotNull(state.selectedId),
-                        editingId = state.editingId,
-                        searchMatch = searchMatches,
-                        structure = layoutState.value.structure
-                    )
-                )
-            }
         }
 
-        if (editNode != null) {
-            TopicEditor(editNode, theme, vp, state)
-        }
-
-        // Zoom controls
+        // Zoom & pan controls
         Row(
             Modifier.align(Alignment.BottomEnd).padding(14.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f))
-                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
-                .padding(horizontal = 4.dp, vertical = 4.dp),
+                .background(card.copy(alpha = 0.94f))
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
+                .padding(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ToolButton("−", onClick = { zoomBy(0.85f, Offset(canvasSize.width / 2f, canvasSize.height / 2f)) })
-            Text(
-                "${(vp.scale * 100).toInt()}%",
-                modifier = Modifier.width(48.dp),
-                textAlign = TextAlign.Center,
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            ToolButton("＋", onClick = { zoomBy(1.18f, Offset(canvasSize.width / 2f, canvasSize.height / 2f)) })
-            ToolButton("适应画布", onClick = { fit() })
+            ZoomButton("−", ink) { zoomBy(0.86f, centerPoint(canvasSize)) }
+            Box(
+                Modifier.clip(RoundedCornerShape(8.dp)).clickable { zoomTo100() }
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    "%.0f%%".format(zoom * 100f), fontSize = 12.sp, color = ink,
+                    fontWeight = FontWeight.Medium, maxLines = 1
+                )
+            }
+            ZoomButton("＋", ink) { zoomBy(1.16f, centerPoint(canvasSize)) }
+            Box(Modifier.padding(horizontal = 6.dp).widthIn(min = 1.dp) { androidx.compose.foundation.layout.Box(Modifier.padding(horizontal = 0.5.dp).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)).fillMaxSize()) })
+            ZoomButton("适应画布", ink) { fit(canvasSize) }
         }
     }
 }
 
+private fun centerPoint(sz: IntSize): Offset = Offset(sz.width / 2f, sz.height / 2f)
+
+/** Tiny holder so the top bar could show zoom if needed later. */
+object ZoomBus {
+    var current: androidx.compose.runtime.MutableState<Float>? = null
+}
+
 @Composable
-private fun TopicEditor(node: MapNode, theme: MindTheme, vp: ViewportState, state: EditorState) {
-    var tfv by remember(node.id) {
-        val draft = state.editingDraft
-        mutableStateOf(TextFieldValue(draft, selection = TextRange(0, draft.length)))
-    }
-    val focusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
-    val textColor = Renderer.nodeTextColor(node, theme).toColor()
-    val isTable = state.sheet.structure == StructureType.TREE_TABLE
-    // Canvas world units are raw pixels, while dp/sp are scaled by the display density.
-    // Convert so the in-place editor covers the node exactly on HiDPI screens.
-    val d = androidx.compose.ui.platform.LocalDensity.current.density
-    val shape = RoundedCornerShape((Renderer.cornerOf(node) / d).dp)
+private fun ZoomButton(label: String, color: Color, onClick: () -> Unit) {
     Box(
-        Modifier
-            .graphicsLayer {
-                translationX = node.x * vp.scale + vp.offset.x
-                translationY = node.y * vp.scale + vp.offset.y
-                scaleX = vp.scale
-                scaleY = vp.scale
-                transformOrigin = TransformOrigin(0f, 0f)
-            }
-            .width((node.w / d).dp)
-            .height((node.h / d).dp)
+        Modifier.clip(RoundedCornerShape(8.dp)).clickable { onClick() }
+            .padding(horizontal = 11.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, fontSize = 13.sp, color = color, fontWeight = FontWeight.Medium, maxLines = 1)
+    }
+}
+
+@Composable
+private fun TopicEditor(
+    topic: Topic,
+    sheet: Sheet,
+    theme: com.hellomind.app.model.MindTheme,
+    width: androidx.compose.ui.unit.Dp,
+    height: androidx.compose.ui.unit.Dp,
+    modifier: Modifier = Modifier,
+    onDone: (String) -> Unit,
+    onCancel: () -> Unit
+) {
+    val focusRequester = remember { FocusRequester() }
+    val density = LocalDensity.current
+    val d = topic.depth
+    val nodeStyle = theme.styleFor(d, sheet.structure)
+    val isTable = sheet.structure == StructureType.TREE_TABLE
+    val fg = parseHexOrNull(topic.style?.textColor) ?: nodeStyle.textColor
+    val bg = parseHexOrNull(topic.style?.fill) ?: nodeStyle.fill
+    val editBg = if (bg.alpha < 0.99f) theme.canvasBg else bg
+    val stroke = if (d == 0) theme.branchColors[0] else theme.branchColors[lineColorIndex(topic, theme)]
+    val baseSize = topic.style?.fontSize?.sp ?: nodeStyle.fontSize.sp
+    val scaled = with(density) { (width / 4f).toSp() }
+    val fontSize = minOf(baseSize, maxOf(scaled, 10.sp))
+    val weight = when {
+        topic.style?.bold == true -> FontWeight.Bold
+        topic.style?.bold == false -> FontWeight.Normal
+        else -> nodeStyle.weight
+    }
+    val shape = RoundedCornerShape(nodeStyle.corner)
+
+    Box(
+        modifier
             .clip(shape)
-            .background(Renderer.nodeFill(node, theme).toColor())
-            .border((2f / d).dp, theme.selection.toColor(), shape)
+            .background(editBg)
+            .border(nodeStyle.borderWidth + 1.2.dp, stroke, shape),
+        contentAlignment = Alignment.Center
     ) {
         BasicTextField(
-            value = tfv,
-            onValueChange = {
-                tfv = it
-                state.editingDraft = it.text
-            },
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = ((if (isTable) 10f else 6f) / d).dp)
-                .focusRequester(focusRequester)
-                .onPreviewKeyEvent { e ->
-                    when {
-                        e.type == KeyEventType.KeyDown && e.key == Key.Enter && !e.isShiftPressed -> {
-                            state.commitEdit(); true
-                        }
-                        e.type == KeyEventType.KeyDown && e.key == Key.Escape -> {
-                            state.cancelEdit(); true
-                        }
-                        else -> false
-                    }
-                },
-            textStyle = TextStyle(
-                color = textColor,
-                fontSize = (node.fontSize / d).sp,
-                fontWeight = if (node.bold) FontWeight.SemiBold else FontWeight.Normal,
-                lineHeight = (node.fontSize * 1.34f / d).sp,
-                textAlign = if (isTable || node.depth == 0 && false) TextAlign.Start else TextAlign.Center
-            ),
-            cursorBrush = SolidColor(theme.selection.toColor()),
-            singleLine = false,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { state.commitEdit() }),
-            decorationBox = { inner ->
-                Box(
-                    Modifier.fillMaxSize(),
-                    contentAlignment = if (isTable) Alignment.CenterStart else Alignment.Center
-                ) { inner() }
-            }
+            value = state_editingValue,
+            onValueChange = {},
+            textStyle = TextStyle(),
+            modifier = Modifier.fillMaxSize()
         )
-    }
-    LaunchedEffect(node.id) {
-        focusRequester.requestFocus()
     }
 }
