@@ -83,32 +83,57 @@ fun DrawScope.drawMindMap(
     options: DrawOptions = DrawOptions()
 ) {
     val b = layout.bounds
+    val vp = options.viewport
     if (options.showBackground) {
         drawRect(color = theme.bg.toColor(), topLeft = Offset(b.x, b.y), size = Size(b.w, b.h))
-        drawDotGrid(theme, b, 28f)
+        drawDotGrid(theme, b, 28f, vp)
     }
-    val nodeMap = layout.nodes.associateBy { it.id }
+    fun visible(r: RectF): Boolean = vp == null || vp.intersects(r)
     drawDecor(layout, theme)
-    // edges
+    // edges: only those whose two endpoints are (nearly) on screen
     for (e in layout.edges) {
-        val from = nodeMap[e.from] ?: continue
-        val to = nodeMap[e.to] ?: continue
+        val from = layout.node(e.from) ?: continue
+        val to = layout.node(e.to) ?: continue
+        val er = RectF(
+            min(from.x, to.x), min(from.y, to.y),
+            abs(to.x - from.x) + max(from.w, to.w), abs(to.y - from.y) + max(from.h, to.h)
+        )
+        if (!visible(er)) continue
         drawEdge(e, from, to, theme)
     }
     // frames (boundaries behind nodes)
-    for (f in layout.frames) if (!f.summary) drawFrame(f, theme, measurer)
+    for (f in layout.frames) {
+        if (f.summary) continue
+        if (visible(RectF(f.x, f.y, f.w, f.h))) drawFrame(f, theme, measurer)
+    }
     // nodes
-    for (n in layout.nodes) drawNode(n, theme, measurer, options)
-    for (f in layout.frames) if (f.summary) drawFrame(f, theme, measurer)
-    for (l in layout.links) drawLink(l, theme, measurer)
+    for (n in layout.nodes) {
+        if (visible(RectF(n.x, n.y, n.w, n.h))) drawNode(n, theme, measurer, options)
+    }
+    for (f in layout.frames) {
+        if (!f.summary) continue
+        if (visible(RectF(f.x, f.y, f.w, f.h))) drawFrame(f, theme, measurer)
+    }
+    for (l in layout.links) {
+        val lr = RectF(min(l.x1, l.x2), min(l.y1, l.y2) - 60f, abs(l.x2 - l.x1) + 1f, abs(l.y2 - l.y1) + 120f)
+        if (visible(lr)) drawLink(l, theme, measurer)
+    }
 }
 
-private fun DrawScope.drawDotGrid(theme: MindTheme, b: RectF, step: Float) {
+private fun DrawScope.drawDotGrid(theme: MindTheme, b: RectF, step: Float, viewport: RectF? = null) {
     val dot = theme.bgDot.toColor()
-    var x = floor(b.x / step) * step
-    while (x <= b.right) {
-        var y = floor(b.y / step) * step
-        while (y <= b.bottom) {
+    val area = if (viewport == null) b else {
+        val x0 = max(b.x, viewport.x)
+        val y0 = max(b.y, viewport.y)
+        val x1 = min(b.right, viewport.right)
+        val y1 = min(b.bottom, viewport.bottom)
+        if (x0 > x1 || y0 > y1) return
+        RectF(x0, y0, x1 - x0, y1 - y0)
+    }
+    var x = floor(area.x / step) * step
+    while (x <= area.right) {
+        var y = floor(area.y / step) * step
+        while (y <= area.bottom) {
             drawCircle(dot, radius = 1.5f, center = Offset(x, y))
             y += step
         }
