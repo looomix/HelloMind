@@ -1,6 +1,7 @@
 package com.hellomind.app.io
 
 import com.hellomind.app.model.Ids
+import com.hellomind.app.model.MARKER_PALETTE
 import com.hellomind.app.model.MindMapDoc
 import com.hellomind.app.model.Relationship
 import com.hellomind.app.model.Sheet
@@ -188,18 +189,40 @@ object XmindCodec {
 
     // ------------------------------------------------------------------ import
 
-    fun import(bytes: ByteArray): MindMapDoc? {
-        val entries = runCatching { ZipCodec.unzip(bytes) }.getOrNull() ?: return null
-        val content = entries["content.json"] ?: return null // XMind 8 (content.xml) is not supported
-        return importContentArray(content.decodeToString())
+    fun import(bytes: ByteArray): MindMapDoc? = runCatching { importChecked(bytes) }.getOrNull()
+
+    /** Like [import] but throws [IllegalArgumentException] with a human-readable reason. */
+    fun importChecked(bytes: ByteArray): MindMapDoc {
+        val isZip = bytes.size >= 2 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()
+        if (!isZip) throw IllegalArgumentException("不是有效的 .xmind 压缩包")
+        val entries = try {
+            ZipCodec.unzip(bytes)
+        } catch (t: Throwable) {
+            throw IllegalArgumentException("不是有效的 .xmind 压缩包", t)
+        }
+        val content = entries["content.json"]
+        if (content == null) {
+            if (entries.containsKey("content.xml")) {
+                throw IllegalArgumentException("该 .xmind 为 XMind 8 旧格式（content.xml），当前版本仅支持 XMind 2020 及以上版本")
+            }
+            throw IllegalArgumentException("无效的 .xmind 文件：缺少 content.json")
+        }
+        return importContentArrayChecked(content.decodeToString())
     }
 
-    fun importContentArray(contentJson: String): MindMapDoc? {
-        val root = runCatching { json.parseToJsonElement(contentJson) }.getOrNull() ?: return null
+    fun importContentArray(contentJson: String): MindMapDoc? = runCatching { importContentArrayChecked(contentJson) }.getOrNull()
+
+    fun importContentArrayChecked(contentJson: String): MindMapDoc {
+        val root = try {
+            json.parseToJsonElement(contentJson)
+        } catch (t: Throwable) {
+            throw IllegalArgumentException("content.json 解析失败：文件内容不是有效的 XMind 数据", t)
+        }
         val arr: JsonArray = when (root) {
             is JsonArray -> root
-            is JsonObject -> root["sheets"] as? JsonArray ?: return null
-            else -> return null
+            is JsonObject -> root["sheets"] as? JsonArray
+                ?: throw IllegalArgumentException("content.json 解析失败：缺少 sheets 字段")
+            else -> throw IllegalArgumentException("content.json 解析失败：数据结构无法识别")
         }
         val sheets = arr.mapNotNull { el ->
             val o = el as? JsonObject ?: return@mapNotNull null
@@ -220,7 +243,7 @@ object XmindCodec {
                 relationships = rels
             )
         }
-        if (sheets.isEmpty()) return null
+        if (sheets.isEmpty()) throw IllegalArgumentException("该 .xmind 文件中没有可导入的画布")
         return MindMapDoc(sheets = sheets)
     }
 
@@ -232,10 +255,10 @@ object XmindCodec {
         } ?: emptyList()
         val note = (((o["notes"] as? JsonObject)?.get("plain") as? JsonObject)?.str("content")) ?: ""
         val labels = (o["labels"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: emptyList()
-        val markers = (o["markers"] as? JsonArray)?.mapNotNull { m ->
+        val markers = ((o["markers"] as? JsonArray)?.mapNotNull { m ->
             val mid = (m as? JsonObject)?.str("markerId")
             mid?.let { markerToEmoji[it] ?: markerFallback(it) }
-        } ?: emptyList()
+        } ?: emptyList()).filter { e -> MARKER_PALETTE.any { it.first == e } }.distinct()
         val href = o.str("href") ?: ""
         val style = parseStyle(o["style"] as? JsonObject)
         val task = (o["hm:task"] as? JsonObject)?.let { t ->
