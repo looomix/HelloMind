@@ -1,0 +1,136 @@
+package com.hellomind.app.io
+
+import com.hellomind.app.model.MindMapDoc
+import com.hellomind.app.model.Sheet
+import com.hellomind.app.model.Topic
+import com.hellomind.app.platform.ZipCodec
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+@Serializable
+data class HmMeta(
+    val app: String = "HelloMind",
+    val format: Int = 1,
+    val generator: String = "HelloMind"
+)
+
+object DocCodec {
+    const val EXTENSION = "hmm"
+    const val DOC_ENTRY = "document.json"
+    const val META_ENTRY = "meta.json"
+
+    val json: Json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        prettyPrint = false
+        classDiscriminator = "type"
+    }
+
+    val prettyJson: Json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        prettyPrint = true
+    }
+
+    fun encodeToString(doc: MindMapDoc): String = json.encodeToString(MindMapDoc.serializer(), doc)
+
+    fun decodeFromString(text: String): MindMapDoc = json.decodeFromString(MindMapDoc.serializer(), text)
+
+    /** Serialize to the `.hmm` zip container. */
+    fun writeHmm(doc: MindMapDoc): ByteArray {
+        val docBytes = encodeToString(doc).encodeToByteArray()
+        val meta = buildJsonObject {
+            put("app", "HelloMind")
+            put("format", 1)
+            put("title", doc.sheets.firstOrNull()?.title ?: "HelloMind")
+        }
+        return ZipCodec.zip(
+            linkedMapOf(
+                DOC_ENTRY to docBytes,
+                META_ENTRY to meta.toString().encodeToByteArray()
+            )
+        )
+    }
+
+    fun readHmm(bytes: ByteArray): MindMapDoc {
+        // Allow plain JSON files saved with the .hmm extension as well
+        if (bytes.size >= 2 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()) {
+            val entries = ZipCodec.unzip(bytes)
+            val doc = entries[DOC_ENTRY] ?: entries.entries.firstOrNull { it.key.endsWith(".json") && it.key != META_ENTRY }?.value
+                ?: throw IllegalArgumentException("无效的 .hmm 文件：缺少 document.json")
+            return decodeFromString(doc.decodeToString())
+        }
+        val text = bytes.decodeToString()
+        if (text.trimStart().startsWith("{")) return decodeFromString(text)
+        throw IllegalArgumentException("无法识别的 .hmm 文件内容")
+    }
+
+    fun isHmm(bytes: ByteArray): Boolean = bytes.size >= 2 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()
+
+    /** Detect a document by file name and content. Returns null when the format is unsupported. */
+    fun parseAny(name: String, bytes: ByteArray): MindMapDoc? {
+        val lower = name.lowercase()
+        return when {
+            lower.endsWith(".hmm") || lower.endsWith(".hmind") -> readHmm(bytes)
+            lower.endsWith(".xmind") -> XmindCodec.import(bytes)
+            lower.endsWith(".md") || lower.endsWith(".markdown") || lower.endsWith(".txt") -> {
+                val sheet = TextCodec.importMarkdown(bytes.decodeToString(), name.substringBeforeLast('.'))
+                MindMapDoc(sheets = listOf(sheet))
+            }
+            lower.endsWith(".opml") -> {
+                val sheet = TextCodec.importOpml(bytes.decodeToString(), name.substringBeforeLast('.'))
+                MindMapDoc(sheets = listOf(sheet))
+            }
+            lower.endsWith(".mm") -> {
+                val sheet = TextCodec.importFreeMind(bytes.decodeToString(), name.substringBeforeLast('.'))
+                MindMapDoc(sheets = listOf(sheet))
+            }
+            lower.endsWith(".json") -> {
+                val text = bytes.decodeToString()
+                val trimmed = text.trim()
+                when {
+                    trimmed.startsWith("[") -> XmindCodec.importContentArray(trimmed)
+                    else -> decodeFromString(text)
+                }
+            }
+            else -> {
+                // try content sniffing
+                runCatching {
+                    if (isHmm(bytes)) readHmm(bytes) else {
+                        val t = bytes.decodeToString()
+                        when {
+                            t.trimStart().startsWith("{") -> decodeFromString(t)
+                            t.trimStart().startsWith("<") -> MindMapDoc(sheets = listOf(TextCodec.importOpmlOrMm(t, name.substringBeforeLast('.'))))
+                            else -> null
+                        }
+                    }
+                }.getOrNull()
+            }
+        }
+    }
+
+    fun docTitle(doc: MindMapDoc): String = doc.sheets.firstOrNull()?.title?.ifBlank { "未命名导图" } ?: "未命名导图"
+
+    fun renameSheet(doc: MindMapDoc, index: Int): MindMapDoc = doc
+
+    fun newDoc(sheet: Sheet): MindMapDoc = MindMapDoc(sheets = listOf(sheet))
+
+    fun sanitizeFileName(name: String): String {
+        val base = name.trim().ifEmpty { "未命名导图" }
+        val out = buildString {
+            for (c in base) {
+                if (c in "\\/:*?\"<>|\n\r\t") append('_') else append(c)
+            }
+        }
+        return out.take(60)
+    }
+
+    @Suppress("unused")
+    private fun emptyJson(): JsonObject = buildJsonObject { }
+
+    @Suppress("unused")
+    private fun topicTitle(t: Topic): String = t.title
+}
