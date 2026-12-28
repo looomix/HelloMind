@@ -4,6 +4,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -25,6 +28,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +37,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -46,12 +52,23 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+import kotlinx.coroutines.delay
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -261,11 +278,39 @@ fun SoftTextField(
     minHeight: Dp = 40.dp,
     fontSize: TextUnit = 13.sp,
     onEnter: (() -> Unit)? = null,
-    onFocusLost: (() -> Unit)? = null
+    onFocusLost: (() -> Unit)? = null,
+    onShiftEnter: (() -> Unit)? = null,
+    onEscape: (() -> Unit)? = null,
+    requestFocusOnAppear: Boolean = false,
+    selectAllOnFocus: Boolean = false,
+    focusToken: Int = 0,
+    trailingWidth: Dp = 0.dp,
+    trailing: (@Composable () -> Unit)? = null
 ) {
     val shape = RoundedCornerShape(10.dp)
     val tracker = LocalEditorState.current
     var focused by remember { mutableStateOf(false) }
+    var tfv by remember { mutableStateOf(TextFieldValue(value)) }
+    val focusRequester = remember { FocusRequester() }
+    var handledFocusToken by remember { mutableStateOf(focusToken) }
+
+    LaunchedEffect(value) {
+        if (value != tfv.text) tfv = TextFieldValue(value, selection = TextRange(value.length))
+    }
+    // Only react to a token bump that happens while this field is alive. A freshly composed field
+    // (window resized across the compact breakpoint, panel re-shown, …) must not steal focus just
+    // because Ctrl+F was used earlier in the session.
+    LaunchedEffect(requestFocusOnAppear, focusToken) {
+        val tokenAdvanced = focusToken != handledFocusToken
+        if (tokenAdvanced) handledFocusToken = focusToken
+        if (requestFocusOnAppear || tokenAdvanced) {
+            delay(40)
+            runCatching { focusRequester.requestFocus() }
+            if (selectAllOnFocus || tokenAdvanced) {
+                tfv = tfv.copy(selection = TextRange(0, tfv.text.length))
+            }
+        }
+    }
     // If the field is removed while focused (switching screens, closing a panel, picking another
     // topic), release its focus slot so global shortcuts are not disabled forever.
     DisposableEffect(tracker) {
@@ -284,37 +329,98 @@ fun SoftTextField(
         if (value.isEmpty() && placeholder.isNotEmpty()) {
             Text(
                 placeholder,
-                modifier = Modifier.padding(horizontal = 12.dp),
+                modifier = Modifier.padding(start = 12.dp, end = 12.dp + trailingWidth),
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 fontSize = fontSize
             )
         }
         BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
+            value = tfv,
+            onValueChange = {
+                tfv = it
+                onValueChange(it.text)
+            },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 9.dp)
+                .padding(start = 10.dp, end = if (trailing != null) 10.dp + trailingWidth else 10.dp, top = 9.dp, bottom = 9.dp)
+                .focusRequester(focusRequester)
                 .onFocusChanged { st ->
                     if (st.isFocused != focused) {
                         focused = st.isFocused
                         tracker?.onInputFocus(st.isFocused)
+                        if (st.isFocused && selectAllOnFocus) {
+                            tfv = tfv.copy(selection = TextRange(0, tfv.text.length))
+                        }
                         if (!st.isFocused) onFocusLost?.invoke()
                     }
                 }
-                .let { m ->
-                    if (onEnter != null) {
-                        m.onPreviewKeyEvent { e ->
-                            if (e.type == KeyEventType.KeyDown && e.key == Key.Enter) {
-                                onEnter(); true
-                            } else false
+                .onPreviewKeyEvent { e ->
+                    if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    when {
+                        e.key == Key.Escape && onEscape != null -> {
+                            onEscape(); true
                         }
-                    } else m
+                        e.key == Key.Enter && e.isShiftPressed && onShiftEnter != null -> {
+                            onShiftEnter(); true
+                        }
+                        e.key == Key.Enter && onEnter != null -> {
+                            onEnter(); true
+                        }
+                        else -> false
+                    }
                 },
             singleLine = singleLine,
             textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = fontSize),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary)
         )
+        if (trailing != null) {
+            Box(
+                Modifier.align(Alignment.CenterEnd).padding(end = 4.dp).width(trailingWidth),
+                contentAlignment = Alignment.CenterEnd
+            ) { trailing() }
+        }
+    }
+}
+
+/** Lightweight hover tooltip anchored under [content]; never steals focus or blocks clicks. */
+@Composable
+fun HoverTip(tip: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    Box(modifier.hoverable(interaction)) {
+        content()
+        if (hovered && tip.isNotEmpty()) {
+            Popup(
+                popupPositionProvider = object : PopupPositionProvider {
+                    override fun calculatePosition(
+                        anchorBounds: IntRect,
+                        windowSize: IntSize,
+                        layoutDirection: LayoutDirection,
+                        popupContentSize: IntSize
+                    ): IntOffset {
+                        val x = anchorBounds.center.x - popupContentSize.width / 2
+                        val y = anchorBounds.bottom + 6
+                        return IntOffset(
+                            x.coerceIn(4, (windowSize.width - popupContentSize.width - 4).coerceAtLeast(4)),
+                            y
+                        )
+                    }
+                },
+                properties = PopupProperties(
+                    focusable = false,
+                    dismissOnBackPress = false,
+                    dismissOnClickOutside = false
+                )
+            ) {
+                Box(
+                    Modifier.clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xFF1E1B3A))
+                        .padding(horizontal = 8.dp, vertical = 5.dp)
+                ) {
+                    Text(tip, fontSize = 11.sp, color = Color.White, maxLines = 2)
+                }
+            }
+        }
     }
 }
 

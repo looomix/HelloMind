@@ -47,13 +47,18 @@
 
 ### 三、编辑能力
 
-- 无限层级的主题：`Tab` 添加子主题、`Enter` 添加同级主题、`F2` 重命名、双击直接编辑。
-- 大纲视图（随画布实时同步，点击即可定位）、搜索（命中高亮、回车逐个跳转）。
-- **撤销 / 重做**（120 步历史，输入类操作自动合并）。
+- 无限层级的主题：`Tab` 添加子主题、`Enter` 添加同级主题、`F2` 重命名、双击直接编辑；画布右键支持添加子/同级、重命名、折叠、上移/下移、删除（首尾与中心主题自动禁用非法项）。
+- **大纲视图与属性面板可向左右两侧收起**：面板标题栏的 `‹` / `›` 与画布两侧边缘的半圆形把手都能一键展开/收起（带 190ms 动画）；分隔条可拖拽调宽（190–520dp，双击恢复默认）；`F9` 专注模式隐藏两侧，`Alt+1` / `Alt+2` 切换；窄窗口自动收起属性面板、拉宽后自动恢复；面板开关、宽度与上次导出格式自动保存到偏好文件。
+- **大纲视图**：随画布实时同步、点击平滑定位并居中；`▶` / `▼` 可直接点击折叠，标题栏支持「全折 / 全展」；双击行内就地重命名；选中行自动滚入视野（仅当不可见时才滚动）；层级缩进在 12 级封顶；悬停显示完整标题与标记中文名。
+- **搜索**：`Ctrl+F` 聚焦并全选搜索框，输入即高亮命中，框内显示命中数（跳转后显示「当前 / 总数」）；`Enter` / `Shift+Enter` 上下循环跳转并平滑居中，`Esc` 清空。
+- **属性面板**：所选主题置顶，切换选中时自动回到顶部；结构与主题折叠为一行摘要；标记悬停显示中文名，标签悬停变红提示「删除 xx ×」，色块选中带加粗边框；底部一行紧凑操作（上移 / 下移 / 折叠 / 概要 / 外框 / 恢复默认样式）带悬停说明与边界禁用。
+- **保存状态与导出**：标题旁胶囊实时显示「● 未保存」或「已保存 HH:mm」；导出菜单按图片 / 文档 / 思维导图分组，标注「上次」格式，`Ctrl+Shift+E` 直接重复上次导出。
+- **对话框与模板**：重命名框自动聚焦全选；未保存 / 恢复弹窗自动聚焦主按钮并支持回车确认，恢复弹窗按 Esc 或点击外部不会误丢弃；模板卡片悬停放大预览、双击卡片或点击「使用此模板」应用。
+- **撤销 / 重做**（120 步历史，输入类操作自动合并；无变化的操作不会产生多余历史或清空重做）。
 - 主题附加信息：**备注、标签、12 种标记表情、超链接、任务（进度条 + 优先级）、折叠 / 展开、上移 / 下移**。
 - **外框（Boundary）** 与 **概要（Summary）**：为所选主题添加/移除外框，或为其子主题生成概括区域。
 - **联系线（Relationship）**：渲染并保留 `.hmm` / `.xmind` 文件中已有的主题关联连线（含标签），保存与导出时一并写出。
-- 自动适配画布、滚轮缩放、拖拽平移；编辑期间实时重排。
+- **画布交互**：自动适配画布；滚轮平移（`Shift+滚轮` 水平平移）、`Ctrl+滚轮` / 触控板捏合以指针为中心缩放；拖拽平移（手型光标）；双击空白提交编辑并取消选择；缩放条与快捷操作条在鼠标静止 2.2 秒后淡出，避免遮挡节点；编辑期间实时重排。
 
 ### 四、模板（13 套）
 
@@ -100,16 +105,25 @@
 | --- | --- |
 | `Tab` | 为所选主题添加子主题 |
 | `Enter` | 添加同级主题（选中中心主题时添加子主题） |
-| `F2` / 双击 | 编辑所选主题文字 |
+| `F2` / 双击主题 | 编辑所选主题文字 |
+| `F` | 将所选主题居中显示（至少 100% 缩放） |
 | `Delete` / `Backspace` | 删除所选主题及其子树（中心主题不可删除） |
-| `Esc` | 结束编辑 / 取消选择 |
+| `Esc` | 清空搜索 / 取消选择 / 取消（对话框内保留手动确认） |
 | `Ctrl + Z` / `Ctrl + Y`（或 `Ctrl + Shift + Z`） | 撤销 / 重做 |
 | `Ctrl + S` | 保存 `.hmm` |
-| `Ctrl + O` | 打开文件（`.hmm` / `.xmind` / `.md` / `.opml` / `.mm`） |
-| `Ctrl + N` | 新建空白导图 |
-| 滚轮 | 以指针为中心缩放画布 |
-| 拖拽空白处 | 平移画布 |
-| 双击画布空白 | 取消选择 |
+| `Ctrl + O` / `Ctrl + N` | 打开文件 / 新建空白导图 |
+| `Ctrl + F` | 聚焦并全选搜索框；`Enter` / `Shift+Enter` 上下跳转，`Esc` 清空 |
+| `Ctrl + Shift + E` | 按上次使用的格式再次导出（首次为 PNG） |
+| `Ctrl + =` / `Ctrl + -` / `Ctrl + 0` / `Ctrl + 1` | 放大 / 缩小 / 100% / 适应画布 |
+| `F9` | 专注模式（隐藏 / 恢复两侧面板） |
+| `Alt + 1` / `Alt + 2` | 切换大纲视图 / 属性面板 |
+| 右键主题 | 上下文菜单（添加子/同级、重命名、折叠、上移/下移、删除） |
+| 滚轮 / `Shift + 滚轮` | 平移画布 / 水平平移 |
+| `Ctrl + 滚轮` / 触控板捏合 | 以指针为中心缩放画布 |
+| 拖拽画布 | 平移画布（显示手型光标） |
+| 双击画布空白 | 提交当前编辑并取消选择 |
+| 双击分隔条 | 恢复面板默认宽度 |
+| 双击模板卡片 / 点击「使用此模板」 | 应用该模板 |
 
 ## 从源码构建
 
@@ -172,7 +186,9 @@ HelloMind/
 │       │   │   ├── XmindCodec.kt         # .xmind 导入 / 导出
 │       │   │   ├── TextCodec.kt          # Markdown / OPML / FreeMind
 │       │   │   └── Exporters.kt          # PNG / JPEG / SVG / PDF
-│       │   ├── state/EditorState.kt      # 编辑器状态机、撤销重做
+│       │   ├── state/
+│       │   │   ├── EditorState.kt        # 编辑器状态机、撤销重做
+│       │   │   └── UiPrefs.kt            # 面板/宽度/导出格式偏好持久化
 │       │   ├── platform/Platform.kt      # expect：Zip、图片编码、文件门
 │       │   └── ui/                       # Chrome / 首页 / 画布 / 面板 / 对话框
 │       ├── desktopMain/                  # 桌面 actual（AWT/Swing）
@@ -234,7 +250,8 @@ meta.json       # 应用名（app）、格式版本（format）、首张画布�
 
 - **8 layouts**: mind map, logic chart (right/left), org chart, tree table, timeline, fishbone, brace map
 - **10 themes**, **13 built-in templates**, dark themes included
-- **Editing**: notes, labels, 12 emoji markers, hyperlinks, tasks (progress + priority), collapse, reorder, boundaries, summaries, relationships, outline panel, live search, unlimited undo/redo
+- **Editing**: notes, labels, 12 emoji markers, hyperlinks, tasks (progress + priority), collapse, reorder, boundaries, summaries, relationships, live search, unlimited undo/redo
+- **Ergonomics**: collapsible outline & inspector panels with edge handles and resizable splitters, focus mode (`F9`), `Alt+1/2` panel toggles, narrow-window auto-collapse, persisted UI prefs, save-status pill, lazy outline with inline rename and collapse-all, grouped export menu with last-format badge (`Ctrl+Shift+E`), auto-focused dialogs, idle-fading canvas chrome, right-click context menu, wheel pan / `Ctrl+wheel` zoom, keyboard zoom (`Ctrl+=/-/0/1`) and `F` to centre selection, keyboard-friendly template cards
 - **Interop**: open & save `.hmm` (ZIP with `document.json` + `meta.json`); import & export `.xmind` (XMind 2020+ `content.json`); import & export Markdown, OPML, FreeMind `.mm`; export PNG, JPEG, SVG, PDF
 - **Privacy first**: no accounts, no ads, no network calls; the Android build does not request the `INTERNET` permission
 - **Build**: `python scripts/gen_icons.py`, then `gradle :composeApp:desktopTest`, `:composeApp:assembleDebug`, `:composeApp:createDistributable`. See `.github/workflows/build.yml` for CI.

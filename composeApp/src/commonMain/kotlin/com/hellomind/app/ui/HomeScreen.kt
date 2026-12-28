@@ -144,7 +144,7 @@ fun HomeScreen(
             ) {
                 Column(Modifier.weight(1f)) {
                     Text("内置模板", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                    Text("点击任意模板，立即开始创作", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("悬停预览，双击卡片或点击「使用此模板」开始创作", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 ToolButton("查看全部 ${Templates.all.size} 套 →", onClick = { state.showTemplates = true }, accent = Brand.Indigo)
             }

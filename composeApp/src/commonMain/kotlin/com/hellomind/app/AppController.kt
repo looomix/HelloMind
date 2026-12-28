@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
@@ -249,13 +250,26 @@ class AppController(
                     fileName,
                     kind.mime,
                     bytes,
-                    onDone = { ok -> state.toast(if (ok) "已导出 ${kind.label}：$fileName" else "已取消导出") },
+                    onDone = { ok ->
+                        if (ok) {
+                            state.noteExported(kind.ext)
+                            state.toast("已导出 ${kind.label}：$fileName")
+                        } else {
+                            state.toast("已取消导出")
+                        }
+                    },
                     onError = { msg -> state.toast("导出失败：$msg") }
                 )
             }.onFailure { t ->
                 state.toast("导出失败：${describeError(t)}")
             }
         }
+    }
+
+    /** Ctrl+Shift+E: repeat the last export format (PNG on first use). */
+    fun exportLast() {
+        val kind = ExportKind.byExt(state.lastExportExt) ?: ExportKind.PNG
+        export(kind)
     }
 
     // ------------------------------------------------------------------ global shortcuts (desktop window level)
@@ -277,11 +291,21 @@ class AppController(
         if (ctrl && e.key == Key.S) { doSave(); return true }
         if (ctrl && e.key == Key.O) { open(); return true }
         if (ctrl && e.key == Key.N) { newBlank(); return true }
+        if (ctrl && shift && e.key == Key.E) { exportLast(); return true }
         if (state.editingId != null || state.inputFocusCount > 0) return false
         return when {
+            ctrl && e.key == Key.F -> { state.requestSearchFocus(); true }
             ctrl && e.key == Key.Z && shift -> { state.redo(); true }
             ctrl && e.key == Key.Z -> { state.undo(); true }
             ctrl && e.key == Key.Y -> { state.redo(); true }
+            ctrl && e.key == Key.Equals -> { state.zoomInToken++; true }
+            ctrl && e.key == Key.Minus -> { state.zoomOutToken++; true }
+            ctrl && e.key == Key.Zero -> { state.zoomResetToken++; true }
+            ctrl && e.key == Key.One -> { state.requestFit(); true }
+            e.key == Key.F9 -> { state.toggleFocusMode(); true }
+            e.isAltPressed && e.key == Key.One -> { state.toggleOutlinePanel(); true }
+            e.isAltPressed && e.key == Key.Two -> { state.toggleInspectorPanel(); true }
+            e.key == Key.F -> { state.requestFocusSelected(); true }
             e.key == Key.F2 -> { state.startEdit(); true }
             e.key == Key.Tab -> { state.addChild(); true }
             e.key == Key.Enter && !ctrl -> { state.addSibling(); true }

@@ -30,6 +30,9 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -122,7 +125,28 @@ actual object AppStorage {
         runCatching { file.delete() }
         runCatching { File(AndroidContext.app.filesDir, "recovery.json.tmp").delete() }
     }
+
+    private val prefsFile: File get() = File(AndroidContext.app.filesDir, "prefs.json")
+
+    actual fun readPrefs(): String? {
+        val f = prefsFile
+        if (!f.isFile) return null
+        return runCatching { f.readText() }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
+
+    actual fun writePrefs(json: String) {
+        val f = prefsFile
+        val tmp = File(f.parentFile, "prefs.json.tmp")
+        tmp.writeText(json)
+        if (!tmp.renameTo(f)) {
+            runCatching { tmp.copyTo(f, overwrite = true) }
+            runCatching { tmp.delete() }
+        }
+    }
 }
+
+actual fun formatClock(millis: Long): String =
+    SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(millis))
 
 @Composable
 actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) {
