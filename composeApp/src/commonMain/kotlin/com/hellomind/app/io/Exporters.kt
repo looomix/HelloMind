@@ -29,6 +29,35 @@ import kotlin.math.max
 
 object Exporters {
 
+    const val MAX_DIM = 16000
+    const val MAX_PIXELS = 40_000_000.0
+
+    /**
+     * Pixel size for a bitmap export of [w]×[h] world units at [scale].
+     * The scale is reduced uniformly (same factor on both axes) so the aspect ratio is never
+     * distorted and the total pixel count stays within a safe memory budget.
+     */
+    fun renderScale(w: Float, h: Float, scale: Float): Float {
+        val bw = w.coerceAtLeast(1f)
+        val bh = h.coerceAtLeast(1f)
+        var s = scale.coerceAtLeast(0.01f)
+        if (bw * s > MAX_DIM || bh * s > MAX_DIM) {
+            s = kotlin.math.min(MAX_DIM / bw, MAX_DIM / bh)
+        }
+        val pixels = bw.toDouble() * s * (bh.toDouble() * s)
+        if (pixels > MAX_PIXELS) {
+            s = (s * kotlin.math.sqrt(MAX_PIXELS / pixels)).toFloat()
+        }
+        return s.coerceAtLeast(0.01f)
+    }
+
+    fun renderPixelSize(w: Float, h: Float, scale: Float): Pair<Int, Int> {
+        val s = renderScale(w, h, scale)
+        val pw = (w.coerceAtLeast(1f) * s).toInt().coerceIn(1, MAX_DIM)
+        val ph = (h.coerceAtLeast(1f) * s).toInt().coerceIn(1, MAX_DIM)
+        return pw to ph
+    }
+
     fun renderBitmap(
         layout: MapLayout,
         theme: MindTheme,
@@ -36,15 +65,15 @@ object Exporters {
         scale: Float = 2f
     ): ImageBitmap {
         val b = layout.bounds
-        val w = (b.w * scale).toInt().coerceIn(1, 16000)
-        val h = (b.h * scale).toInt().coerceIn(1, 16000)
+        val eff = renderScale(b.w, b.h, scale)
+        val (w, h) = renderPixelSize(b.w, b.h, scale)
         val bitmap = ImageBitmap(w, h)
         val canvas = Canvas(bitmap)
         val measurer = makeTextMeasurer()
         CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, canvas, Size(w.toFloat(), h.toFloat())) {
             withTransform({
-                translate(-b.x * scale, -b.y * scale)
-                scale(scale, scale, pivot = Offset.Zero)
+                translate(-b.x * eff, -b.y * eff)
+                scale(eff, eff, pivot = Offset.Zero)
             }) {
                 drawMindMap(
                     layout, theme, measurer,
@@ -234,11 +263,16 @@ object Exporters {
         var ty = n.y + (n.h - contentH) / 2f
         val isTable = structure == StructureType.TREE_TABLE
         for (line in n.lines) {
-            val lw = textWidthOf(line, n.fontSize, n.bold)
-            val lx = if (isTable) n.x + 16f else n.x + (n.w - lw) / 2f
             val baseline = ty + n.fontSize * 0.96f
             val w = if (n.bold) "600" else "400"
-            sb.append("<text x=\"${fmt(lx)}\" y=\"${fmt(baseline)}\" font-size=\"${fmt(n.fontSize)}\" font-weight=\"$w\" fill=\"$textColor\" $font xml:space=\"preserve\">${esc(line)}</text>\n")
+            // SVG anchors text itself: centering with text-anchor avoids depending on the
+            // client's font metrics matching our own width estimate.
+            val anchor = if (isTable) {
+                "x=\"${fmt(n.x + 16f)}\""
+            } else {
+                "x=\"${fmt(n.x + n.w / 2f)}\" text-anchor=\"middle\""
+            }
+            sb.append("<text $anchor y=\"${fmt(baseline)}\" font-size=\"${fmt(n.fontSize)}\" font-weight=\"$w\" fill=\"$textColor\" $font xml:space=\"preserve\">${esc(line)}</text>\n")
             ty += lineH
         }
         if (n.labels.isNotEmpty()) {
