@@ -37,7 +37,11 @@ object DocCodec {
 
     fun encodeToString(doc: MindMapDoc): String = json.encodeToString(MindMapDoc.serializer(), doc)
 
-    fun decodeFromString(text: String): MindMapDoc = json.decodeFromString(MindMapDoc.serializer(), text)
+    fun decodeFromString(text: String): MindMapDoc = try {
+        json.decodeFromString(MindMapDoc.serializer(), text)
+    } catch (t: Throwable) {
+        throw IllegalArgumentException("文件内容不是有效的 HelloMind 文档（格式错误或已损坏）", t)
+    }
 
     /** Serialize to the `.hmm` zip container. */
     fun writeHmm(doc: MindMapDoc): ByteArray {
@@ -58,7 +62,11 @@ object DocCodec {
     fun readHmm(bytes: ByteArray): MindMapDoc {
         // Allow plain JSON files saved with the .hmm extension as well
         if (bytes.size >= 2 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()) {
-            val entries = ZipCodec.unzip(bytes)
+            val entries = try {
+                ZipCodec.unzip(bytes)
+            } catch (t: Throwable) {
+                throw IllegalArgumentException("无效的 .hmm 文件：压缩包已损坏", t)
+            }
             val doc = entries[DOC_ENTRY] ?: entries.entries.firstOrNull { it.key.endsWith(".json") && it.key != META_ENTRY }?.value
                 ?: throw IllegalArgumentException("无效的 .hmm 文件：缺少 document.json")
             return decodeFromString(doc.decodeToString())
@@ -75,7 +83,7 @@ object DocCodec {
         val lower = name.lowercase()
         return when {
             lower.endsWith(".hmm") || lower.endsWith(".hmind") -> readHmm(bytes)
-            lower.endsWith(".xmind") -> XmindCodec.import(bytes)
+            lower.endsWith(".xmind") -> XmindCodec.importChecked(bytes)
             lower.endsWith(".md") || lower.endsWith(".markdown") || lower.endsWith(".txt") -> {
                 val sheet = TextCodec.importMarkdown(bytes.decodeToString(), name.substringBeforeLast('.'))
                 MindMapDoc(sheets = listOf(sheet))
@@ -120,13 +128,36 @@ object DocCodec {
 
     fun sanitizeFileName(name: String): String {
         val base = name.trim().ifEmpty { "未命名导图" }
-        val out = buildString {
+        var out = buildString {
             for (c in base) {
-                if (c in "\\/:*?\"<>|\n\r\t") append('_') else append(c)
+                if (c in "\\/:*?\"<>|\n\r\t" || c.code < 0x20) append('_') else append(c)
             }
         }
-        return out.take(60)
+        // Windows silently strips trailing dots/spaces; do it ourselves so the dialog name matches.
+        out = out.trim(' ', '.', '\u3000')
+        if (out.isEmpty()) out = "未命名导图"
+        // Reserved DOS device names are not allowed as file names on Windows even with an extension.
+        val stem = out.substringBefore('.').trim().uppercase()
+        val reserved = stem in DOS_RESERVED || stem.matches(Regex("^(COM|LPT)[1-9]$"))
+        if (reserved) out = "_$out"
+        // Keep the encoded name under 150 UTF-8 bytes without splitting a surrogate pair.
+        val sb = StringBuilder()
+        var bytes = 0
+        var i = 0
+        while (i < out.length) {
+            val c = out[i]
+            val step = if (c.isHighSurrogate() && i + 1 < out.length && out[i + 1].isLowSurrogate()) 2 else 1
+            val chunk = out.substring(i, i + step)
+            val n = chunk.encodeToByteArray().size
+            if (bytes + n > 150) break
+            sb.append(chunk)
+            bytes += n
+            i += step
+        }
+        return sb.toString().trim(' ', '.').ifEmpty { "未命名导图" }
     }
+
+    private val DOS_RESERVED = setOf("CON", "PRN", "AUX", "NUL")
 
     @Suppress("unused")
     private fun emptyJson(): JsonObject = buildJsonObject { }
