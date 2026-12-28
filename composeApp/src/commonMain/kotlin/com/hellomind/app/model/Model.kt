@@ -143,7 +143,10 @@ fun Topic.ancestorsOf(id: String): List<Topic> {
 }
 
 fun Topic.updateById(id: String, transform: (Topic) -> Topic): Topic {
-    if (this.id == id) return transform(this)
+    if (this.id == id) {
+        val next = transform(this)
+        return if (next == this) this else next
+    }
     var changed = false
     val newChildren = children.map { c ->
         val nc = c.updateById(id, transform)
@@ -266,7 +269,10 @@ fun Topic.nextVisible(id: String, step: Int): Topic? {
 // Sheet helpers
 // ---------------------------------------------------------------------------
 
-fun Sheet.updateRoot(transform: (Topic) -> Topic): Sheet = copy(root = transform(root))
+fun Sheet.updateRoot(transform: (Topic) -> Topic): Sheet {
+    val next = transform(root)
+    return if (next == root) this else copy(root = next)
+}
 
 fun Sheet.pruneDanglingRelations() : Sheet {
     val valid = root.mapAll { it }.let { r -> mutableSetOf<String>().also { set -> fun walk(t: Topic) { set.add(t.id); t.children.forEach(::walk) }; walk(r) } }

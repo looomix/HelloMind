@@ -43,15 +43,20 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 
-enum class ExportKind(val label: String, val ext: String, val mime: String) {
-    PNG("PNG 图片", "png", "image/png"),
-    JPEG("JPEG 图片", "jpg", "image/jpeg"),
-    SVG("SVG 矢量图", "svg", "image/svg+xml"),
-    PDF("PDF 文档", "pdf", "application/pdf"),
-    MARKDOWN("Markdown 大纲", "md", "text/markdown"),
-    OPML("OPML 大纲", "opml", "text/x-opml"),
-    FREEMIND("FreeMind", "mm", "application/x-freemind"),
-    XMIND("Xmind 工作簿", "xmind", "application/vnd.xmind.workbook")
+enum class ExportKind(val label: String, val ext: String, val mime: String, val group: String) {
+    PNG("PNG 图片", "png", "image/png", "图片"),
+    JPEG("JPEG 图片", "jpg", "image/jpeg", "图片"),
+    SVG("SVG 矢量图", "svg", "image/svg+xml", "图片"),
+    PDF("PDF 文档", "pdf", "application/pdf", "文档"),
+    MARKDOWN("Markdown 大纲", "md", "text/markdown", "文档"),
+    OPML("OPML 大纲", "opml", "text/x-opml", "文档"),
+    FREEMIND("FreeMind", "mm", "application/x-freemind", "文档"),
+    XMIND("Xmind 工作簿", "xmind", "application/vnd.xmind.workbook", "思维导图");
+
+    companion object {
+        fun byExt(ext: String?): ExportKind? =
+            if (ext == null) null else entries.firstOrNull { it.ext.equals(ext, ignoreCase = true) }
+    }
 }
 
 @Composable
