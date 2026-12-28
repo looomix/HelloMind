@@ -79,11 +79,12 @@ object TextCodec {
             if (line.isBlank()) continue
             val trimmed = line.trimStart()
             val lead = line.length - trimmed.length
+            val hashCount = trimmed.takeWhile { it == '#' }.length
+            val isHeading = hashCount in 1..6 && (hashCount == trimmed.length || trimmed[hashCount] == ' ' || trimmed[hashCount] == '\t')
             when {
-                trimmed.startsWith("#") -> {
-                    val level = trimmed.takeWhile { it == '#' }.length
-                    val title = trimmed.drop(level).trim().ifEmpty { "未命名" }
-                    val node = MNode(title, (level - 1).coerceAtLeast(0))
+                isHeading -> {
+                    val title = trimmed.drop(hashCount).trim().ifEmpty { "未命名" }
+                    val node = MNode(title, (hashCount - 1).coerceAtLeast(0))
                     attach(node)
                     lastHeadingDepth = node.depth
                     lastNode = node
@@ -290,12 +291,15 @@ private fun parseAttrs(s: String): Map<String, String> {
 
     private fun xmlEscape(s: String): String = buildString {
         for (c in s) {
-            when (c) {
-                '&' -> append("&amp;")
-                '<' -> append("&lt;")
-                '>' -> append("&gt;")
-                '"' -> append("&quot;")
-                '\'' -> append("&apos;")
+            when {
+                // Characters that are illegal in XML 1.0 (control chars other than tab/newline)
+                // would make the exported OPML / FreeMind file unparseable — drop them.
+                c.code < 0x20 && c != '\t' && c != '\n' && c != '\r' -> Unit
+                c == '&' -> append("&amp;")
+                c == '<' -> append("&lt;")
+                c == '>' -> append("&gt;")
+                c == '"' -> append("&quot;")
+                c == '\'' -> append("&apos;")
                 else -> append(c)
             }
         }

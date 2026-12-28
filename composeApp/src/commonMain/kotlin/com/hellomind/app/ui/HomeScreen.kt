@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,6 +29,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
@@ -34,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import com.hellomind.app.model.TemplateInfo
 import com.hellomind.app.model.Templates
 import com.hellomind.app.model.Themes
+import com.hellomind.app.platform.openUrl
 import com.hellomind.app.render.drawMapThumbnail
 import com.hellomind.app.state.EditorState
 
@@ -111,7 +116,7 @@ fun HomeScreen(
                     Triple("8 种结构", "思维导图、逻辑图、组织架构、树形表格、时间轴、鱼骨图、括号图……一键切换", Brand.Indigo),
                     Triple("10 套主题", "从极光到午夜霓虹，一键换肤，配色克制、层次分明", Brand.Violet),
                     Triple("${Templates.all.size} 套模板", "会议纪要、项目计划、读书笔记、SWOT、OKR、复盘……开箱即用", Brand.Coral),
-                    Triple("与 XMind 互通", "支持导入与导出 .xmind，以及 Markdown、OPML、FreeMind、PNG / SVG / PDF", Brand.Teal)
+                    Triple("与 XMind 互通", "支持导入与导出 .xmind，以及 Markdown、OPML、FreeMind、PNG / JPEG / SVG / PDF", Brand.Teal)
                 )
                 features.chunked(if (narrow) 1 else 2).forEach { pair ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -159,6 +164,7 @@ fun HomeScreen(
             }
 
             // ------------- footer -------------
+            val clipboard = LocalClipboardManager.current
             Column(
                 Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -169,9 +175,19 @@ fun HomeScreen(
                 )
                 VSpace(4.dp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    FooterLink(APP_REPO_URL) {}
+                    FooterLink(APP_REPO_URL) {
+                        if (!openUrl(APP_REPO_URL)) {
+                            clipboard.setText(AnnotatedString(APP_REPO_URL))
+                            state.toast("未能打开浏览器，已复制仓库地址：$APP_REPO_URL")
+                        }
+                    }
                     Text("  ·  ", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    FooterLink(APP_CONTACT_EMAIL) { state.showAbout = true }
+                    FooterLink(APP_CONTACT_EMAIL) {
+                        if (!openUrl("mailto:$APP_CONTACT_EMAIL")) {
+                            clipboard.setText(AnnotatedString(APP_CONTACT_EMAIL))
+                            state.toast("未能打开邮件程序，已复制邮箱：$APP_CONTACT_EMAIL")
+                        }
+                    }
                 }
             }
         }
@@ -186,6 +202,7 @@ private fun FooterLink(text: String, onClick: () -> Unit) {
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HeroText(state: EditorState, onNew: () -> Unit, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     Column(modifier) {
@@ -209,7 +226,10 @@ private fun HeroText(state: EditorState, onNew: () -> Unit, onOpen: () -> Unit, 
             fontSize = 13.5.sp, lineHeight = 22.sp, color = Color.White.copy(alpha = 0.86f)
         )
         VSpace(22.dp)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             Box(
                 Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White)
                     .clickable { onNew() }.padding(horizontal = 18.dp, vertical = 12.dp)
@@ -232,7 +252,10 @@ private fun HeroText(state: EditorState, onNew: () -> Unit, onOpen: () -> Unit, 
             }
         }
         VSpace(18.dp)
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             listOf("8 种结构", "10 套主题", "${Templates.all.size} 套模板", ".xmind 导入导出").forEach { s ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Dot(Color.White.copy(alpha = 0.7f), 4.dp)
