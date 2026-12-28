@@ -1,0 +1,296 @@
+package com.hellomind.app
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import com.hellomind.app.io.DocCodec
+import com.hellomind.app.io.Exporters
+import com.hellomind.app.io.TextCodec
+import com.hellomind.app.io.XmindCodec
+import com.hellomind.app.layout.MapLayoutEngine
+import com.hellomind.app.model.MindMapDoc
+import com.hellomind.app.model.TemplateInfo
+import com.hellomind.app.model.Templates
+import com.hellomind.app.platform.AppStorage
+import com.hellomind.app.platform.FileGate
+import com.hellomind.app.state.EditorState
+import com.hellomind.app.state.Screen
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Glue between [EditorState], platform file dialogs, crash-recovery storage and global shortcuts.
+ * Holds every action that can replace or close the current document so unsaved changes are guarded.
+ */
+class AppController(
+    val state: EditorState,
+    private val scope: CoroutineScope
+) {
+    var gate: FileGate? = null
+    var onExit: (() -> Unit)? = null
+
+    var showRename by mutableStateOf(false)
+    var showUnsaved by mutableStateOf(false)
+    var pendingRecovery by mutableStateOf<MindMapDoc?>(null)
+
+    private var pendingAction: (() -> Unit)? = null
+    private var started = false
+
+    // ------------------------------------------------------------------ lifecycle
+
+    fun onStart(launchMode: String?) {
+        if (started) return
+        started = true
+        if (launchMode != null) {
+            when (launchMode) {
+                "--demo" -> Templates.byId("welcome")?.let { state.fromTemplate(it) }
+                "--templates" -> state.showTemplates = true
+                "--about" -> state.showAbout = true
+            }
+            return
+        }
+        scope.launch {
+            val snap = withContext(Dispatchers.Default) {
+                runCatching { AppStorage.readSnapshot()?.let { DocCodec.decodeFromString(it) } }.getOrNull()
+            }
+            if (snap != null && snap.sheets.isNotEmpty()) {
+                pendingRecovery = snap
+            } else {
+                withContext(Dispatchers.Default) { runCatching { AppStorage.clearSnapshot() } }
+            }
+        }
+    }
+
+    fun acceptRecovery() {
+        val doc = pendingRecovery ?: return
+        pendingRecovery = null
+        state.restoreRecovered(doc)
+        clearSnapshotAsync()
+    }
+
+    fun discardRecovery() {
+        pendingRecovery = null
+        clearSnapshotAsync()
+    }
+
+    private fun clearSnapshotAsync() {
+        scope.launch { withContext(Dispatchers.Default) { runCatching { AppStorage.clearSnapshot() } } }
+    }
+
+    // ------------------------------------------------------------------ unsaved-changes guard
+
+    private fun guard(proceed: () -> Unit) {
+        if (state.dirty) {
+            pendingAction = proceed
+            showUnsaved = true
+        } else {
+            proceed()
+        }
+    }
+
+    fun cancelUnsaved() {
+        pendingAction = null
+        showUnsaved = false
+    }
+
+    fun discardUnsavedAndContinue() {
+        showUnsaved = false
+        clearSnapshotAsync()
+        val action = pendingAction
+        pendingAction = null
+        action?.invoke()
+    }
+
+    fun saveUnsavedAndContinue() {
+        doSave { ok ->
+            if (ok) {
+                showUnsaved = false
+                val action = pendingAction
+                pendingAction = null
+                action?.invoke()
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ navigation / document actions
+
+    fun requestClose() {
+        guard { onExit?.invoke() }
+    }
+
+    fun goHome() {
+        guard { state.screen = Screen.HOME }
+    }
+
+    fun newBlank() {
+        guard {
+            state.newBlank()
+            clearSnapshotAsync()
+        }
+    }
+
+    fun applyTemplate(t: TemplateInfo) {
+        guard {
+            state.fromTemplate(t)
+            clearSnapshotAsync()
+        }
+    }
+
+    fun open() {
+        guard { pickOpen() }
+    }
+
+    private fun pickOpen() {
+        val g = gate
+        if (g == null) {
+            state.toast("文件功能尚未就绪")
+            return
+        }
+        g.openFile(OPEN_EXTENSIONS, onResult = { name, bytes -> parseAsync(name, bytes) }, onError = { msg -> state.toast(msg) })
+    }
+
+    private fun parseAsync(name: String, bytes: ByteArray) {
+        scope.launch {
+            val res = withContext(Dispatchers.Default) { runCatching { DocCodec.parseAny(name, bytes) } }
+            res.onSuccess { doc ->
+                if (doc == null || doc.sheets.isEmpty()) {
+                    state.toast("无法识别该文件：$name（支持 .hmm / .xmind / .md / .opml / .mm）")
+                } else {
+                    state.openDoc(name, doc)
+                    clearSnapshotAsync()
+                }
+            }.onFailure { t ->
+                state.toast("打开失败：${describeError(t)}")
+            }
+        }
+    }
+
+    fun doSave(onDone: ((Boolean) -> Unit)? = null) {
+        val g = gate
+        if (g == null) {
+            state.toast("文件功能尚未就绪")
+            onDone?.invoke(false)
+            return
+        }
+        val bytes = try {
+            DocCodec.writeHmm(state.doc)
+        } catch (t: Throwable) {
+            state.toast("保存失败：${describeError(t)}")
+            onDone?.invoke(false)
+            return
+        }
+        val name = state.fileName ?: state.suggestedHmmName()
+        g.saveFile(
+            name,
+            bytes,
+            onDone = { ok ->
+                if (ok) {
+                    state.markSaved(name)
+                    clearSnapshotAsync()
+                } else {
+                    state.toast("已取消保存")
+                }
+                onDone?.invoke(ok)
+            },
+            onError = { msg ->
+                state.toast(msg)
+                onDone?.invoke(false)
+            }
+        )
+    }
+
+    fun export(kind: ExportKind) {
+        val g = gate
+        if (g == null) {
+            state.toast("文件功能尚未就绪")
+            return
+        }
+        val sheet = state.sheet
+        val theme = state.theme
+        val doc = state.doc
+        val fileName = DocCodec.sanitizeFileName(sheet.title.ifBlank { "未命名导图" }) + "." + kind.ext
+        state.toast("正在导出 ${kind.label}…")
+        scope.launch {
+            val res = withContext(Dispatchers.Default) {
+                runCatching {
+                    when (kind) {
+                        ExportKind.PNG -> Exporters.exportPng(MapLayoutEngine.layout(sheet), theme, sheet.structure, 2f)
+                        ExportKind.SVG -> Exporters.exportSvg(MapLayoutEngine.layout(sheet), theme, sheet.structure).encodeToByteArray()
+                        ExportKind.PDF -> Exporters.exportPdf(MapLayoutEngine.layout(sheet), theme, sheet.structure, 2f)
+                        ExportKind.MARKDOWN -> TextCodec.exportMarkdown(sheet).encodeToByteArray()
+                        ExportKind.OPML -> TextCodec.exportOpml(sheet).encodeToByteArray()
+                        ExportKind.FREEMIND -> TextCodec.exportFreeMind(sheet).encodeToByteArray()
+                        ExportKind.XMIND -> XmindCodec.export(doc)
+                    }
+                }
+            }
+            res.onSuccess { bytes ->
+                g.exportFile(
+                    fileName,
+                    kind.mime,
+                    bytes,
+                    onDone = { ok -> state.toast(if (ok) "已导出 ${kind.label}：$fileName" else "已取消导出") },
+                    onError = { msg -> state.toast("导出失败：$msg") }
+                )
+            }.onFailure { t ->
+                state.toast("导出失败：${describeError(t)}")
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ global shortcuts (desktop window level)
+
+    fun handleKey(e: KeyEvent): Boolean {
+        if (e.type != KeyEventType.KeyDown) return false
+        if (showUnsaved || showRename || pendingRecovery != null) return false
+        if (state.showTemplates || state.showAbout) return false
+        val ctrl = e.isCtrlPressed
+        val shift = e.isShiftPressed
+        if (state.screen == Screen.HOME) {
+            return when {
+                ctrl && e.key == Key.N -> { newBlank(); true }
+                ctrl && e.key == Key.O -> { open(); true }
+                else -> false
+            }
+        }
+        // File shortcuts work even while a field on the editor page has focus.
+        if (ctrl && e.key == Key.S) { doSave(); return true }
+        if (ctrl && e.key == Key.O) { open(); return true }
+        if (ctrl && e.key == Key.N) { newBlank(); return true }
+        if (state.editingId != null || state.inputFocusCount > 0) return false
+        return when {
+            ctrl && e.key == Key.Z && shift -> { state.redo(); true }
+            ctrl && e.key == Key.Z -> { state.undo(); true }
+            ctrl && e.key == Key.Y -> { state.redo(); true }
+            e.key == Key.F2 -> { state.startEdit(); true }
+            e.key == Key.Tab -> { state.addChild(); true }
+            e.key == Key.Enter && !ctrl -> { state.addSibling(); true }
+            e.key == Key.Delete -> { state.deleteSelected(); true }
+            e.key == Key.ESCAPE -> {
+                if (state.searchQuery.isNotEmpty()) state.searchQuery = "" else state.select(null)
+                true
+            }
+            else -> false
+        }
+    }
+
+    private fun describeError(t: Throwable): String = when (t) {
+        is OutOfMemoryError -> "图片过大，内存不足（请缩小导图后重试）"
+        is IllegalArgumentException -> t.message?.takeIf { it.isNotBlank() } ?: "文件格式不受支持或已损坏"
+        else -> t.message?.takeIf { it.isNotBlank() && it.any { c -> c.code > 127 } }
+            ?: "操作失败，文件格式可能不受支持或已损坏"
+    }
+
+    companion object {
+        val OPEN_EXTENSIONS = listOf("hmm", "hmind", "xmind", "md", "markdown", "txt", "opml", "mm", "json")
+    }
+}
