@@ -22,6 +22,7 @@ data class RectF(val x: Float, val y: Float, val w: Float, val h: Float) {
         return RectF(nx, ny, max(right, o.right) - nx, max(bottom, o.bottom) - ny)
     }
     fun inflate(d: Float): RectF = RectF(x - d, y - d, w + d * 2, h + d * 2)
+    fun intersects(o: RectF): Boolean = x < o.right && o.x < right && y < o.bottom && o.y < bottom
 }
 
 enum class EdgeKind { CURVE, ELBOW, STRAIGHT, BRACKET, FISHBONE, TIMELINE }
@@ -125,9 +126,36 @@ private fun charWidth(c: Char, fs: Float, bold: Boolean): Float {
     }
 }
 
+/** Code point starting at [i]; surrogate pairs are combined so emoji are measured as one glyph. */
+private fun codePointAt(s: String, i: Int): Int {
+    val c = s[i]
+    if (c.isHighSurrogate() && i + 1 < s.length && s[i + 1].isLowSurrogate()) {
+        return 0x10000 + ((c.code - 0xD800) shl 10) + (s[i + 1].code - 0xDC00)
+    }
+    return c.code
+}
+
+private fun codePointStep(cp: Int): Int = if (cp >= 0x10000) 2 else 1
+
+private fun isWideCodePoint(cp: Int): Boolean =
+    cp >= 0x2E80 || cp in 0x2300..0x23FF || cp in 0x2600..0x27BF || cp in 0x2B00..0x2BFF || cp >= 0x1F000
+
+private fun codePointWidth(cp: Int, fs: Float, bold: Boolean): Float {
+    // Variation selectors and ZWJ joiners add no width of their own.
+    if (cp == 0xFE0F || cp == 0xFE0E || cp == 0x200D) return 0f
+    if (cp >= 0x10000) return fs * 1.02f
+    if (cp in 0x2300..0x23FF || cp in 0x2600..0x27BF || cp in 0x2B00..0x2BFF) return fs * 1.02f
+    return charWidth(cp.toChar(), fs, bold)
+}
+
 fun textWidthOf(text: String, fs: Float, bold: Boolean): Float {
     var w = 0f
-    for (c in text) w += charWidth(c, fs, bold)
+    var i = 0
+    while (i < text.length) {
+        val cp = codePointAt(text, i)
+        w += codePointWidth(cp, fs, bold)
+        i += codePointStep(cp)
+    }
     return w
 }
 
@@ -137,34 +165,38 @@ fun wrapText(text: String, fs: Float, bold: Boolean, maxWidth: Float): Pair<Floa
     var maxLine = 0f
     for (para in raw) {
         if (para.isEmpty()) { out.add(""); continue }
-        var cur = StringBuilder()
+        var start = 0
         var curW = 0f
-        for (c in para) {
-            val cw = charWidth(c, fs, bold)
-            if (curW + cw > maxWidth && cur.isNotEmpty()) {
+        var i = 0
+        while (i < para.length) {
+            val cp = codePointAt(para, i)
+            val step = codePointStep(cp)
+            val cw = codePointWidth(cp, fs, bold)
+            if (curW + cw > maxWidth && i > start) {
+                val s = para.substring(start, i)
                 // try to break on last space for latin words
-                val s = cur.toString()
                 val lastSpace = s.lastIndexOf(' ')
-                if (c.code < 0x2E80 && lastSpace > 0 && lastSpace >= s.length - 14) {
+                if (!isWideCodePoint(cp) && lastSpace > 0 && lastSpace >= s.length - 14) {
                     val head = s.substring(0, lastSpace)
                     val tail = s.substring(lastSpace + 1)
                     out.add(head)
                     maxLine = max(maxLine, textWidthOf(head, fs, bold))
-                    cur = StringBuilder(tail)
+                    start = i - tail.length
                     curW = textWidthOf(tail, fs, bold)
                 } else {
                     out.add(s)
                     maxLine = max(maxLine, curW)
-                    cur = StringBuilder()
+                    start = i
                     curW = 0f
                 }
             }
-            cur.append(c)
             curW += cw
+            i += step
         }
-        if (cur.isNotEmpty()) {
-            out.add(cur.toString())
-            maxLine = max(maxLine, curW)
+        if (i > start) {
+            val tail = para.substring(start, i)
+            out.add(tail)
+            maxLine = max(maxLine, textWidthOf(tail, fs, bold))
         }
     }
     return maxLine to out
