@@ -21,8 +21,10 @@ import com.hellomind.app.model.TemplateInfo
 import com.hellomind.app.model.addChild
 import com.hellomind.app.model.ancestorsOf
 import com.hellomind.app.model.blankSheet
+import com.hellomind.app.model.countAll
 import com.hellomind.app.model.findById
 import com.hellomind.app.model.findParentOf
+import com.hellomind.app.model.indexOfChild
 import com.hellomind.app.model.insertAfter
 import com.hellomind.app.model.moveBy
 import com.hellomind.app.model.pruneDanglingRelations
@@ -54,10 +56,17 @@ class EditorState {
     var focusToken by mutableStateOf(0)
     var focusId by mutableStateOf<String?>(null)
 
+    /** Number of text inputs (search box / inspector fields) currently holding keyboard focus. */
+    var inputFocusCount by mutableStateOf(0)
+        private set
+
     val undoStack = mutableStateListOf<MindMapDoc>()
     val redoStack = mutableStateListOf<MindMapDoc>()
-    private var coalesceKey: String? = null
-    private var coalesceAt: Long = 0L
+    private var lastCoalesceKey: String? = null
+    private var lastCoalesceAt: Long = 0L
+
+    /** Snapshot of the document at the last save / open / new; null means "never saved" (always dirty). */
+    private var savedDoc: MindMapDoc? = null
 
     val sheet: Sheet get() = doc.sheets.getOrElse(sheetIndex) { doc.sheets.first() }
     val theme: MindTheme get() = Themes.byId(sheet.themeId)
@@ -68,54 +77,77 @@ class EditorState {
     init {
         val s = blankSheet()
         doc = MindMapDoc(sheets = listOf(s))
+        savedDoc = doc
         selectedId = s.root.id
     }
 
     fun toast(msg: String) { toast = msg }
 
+    fun onInputFocus(focused: Boolean) {
+        inputFocusCount = (inputFocusCount + if (focused) 1 else -1).coerceAtLeast(0)
+    }
+
     // ------------------------------------------------------------------ history
 
-    fun edit(coalesceKey: String? = null, block: (Sheet) -> Sheet) {
+    /**
+     * Apply [block] to the current sheet.
+     * [coalesceKey] merges consecutive edits with the same key into one undo step.
+     * When [timed] is true the key only merges within 1.5 s (used by sliders); otherwise it
+     * merges until [breakCoalesce] is called (text input focus session).
+     * No-op edits never push an undo snapshot and never clear the redo stack.
+     */
+    fun edit(coalesceKey: String? = null, timed: Boolean = false, block: (Sheet) -> Sheet) {
         val now = nowMillis()
-        val coalesce = coalesceKey != null && coalesceKey == this.coalesceKey && now - coalesceAt < 1500
-        if (!coalesce) {
-            undoStack.add(doc)
-            if (undoStack.size > 120) undoStack.removeAt(0)
-            redoStack.clear()
-        }
-        this.coalesceKey = coalesceKey
-        coalesceAt = now
+        val coalesce = coalesceKey != null && coalesceKey == lastCoalesceKey && (!timed || now - lastCoalesceAt < 1500)
         val old = sheet
         val updated = block(old)
         if (updated === old) return
+        if (!coalesce) {
+            undoStack.add(doc)
+            if (undoStack.size > MAX_HISTORY) undoStack.removeAt(0)
+            redoStack.clear()
+        }
+        lastCoalesceKey = coalesceKey
+        lastCoalesceAt = now
         doc = doc.copy(sheets = doc.sheets.mapIndexed { i, s -> if (i == sheetIndex) updated else s })
-        dirty = true
+        dirty = savedDoc != doc
     }
 
-    fun editTree(coalesceKey: String? = null, transform: (Topic) -> Topic) =
-        edit(coalesceKey) { it.updateRoot(transform) }
+    fun editTree(coalesceKey: String? = null, timed: Boolean = false, transform: (Topic) -> Topic) =
+        edit(coalesceKey, timed) { it.updateRoot(transform) }
+
+    /** End the current text-input merge session so the next edit starts a new undo step. */
+    fun breakCoalesce() { lastCoalesceKey = null }
 
     fun undo() {
+        if (editingId != null) commitEdit()
         if (undoStack.isEmpty()) return
         redoStack.add(doc)
+        if (redoStack.size > MAX_HISTORY) redoStack.removeAt(0)
         doc = undoStack.removeAt(undoStack.lastIndex)
-        coalesceKey = null
         afterHistory()
     }
 
     fun redo() {
+        if (editingId != null) commitEdit()
         if (redoStack.isEmpty()) return
         undoStack.add(doc)
+        if (undoStack.size > MAX_HISTORY) undoStack.removeAt(0)
         doc = redoStack.removeAt(redoStack.lastIndex)
-        coalesceKey = null
         afterHistory()
     }
 
     private fun afterHistory() {
         editingId = null
+        lastCoalesceKey = null
         val sel = selectedId
         if (sel == null || sheet.root.findById(sel) == null) selectedId = sheet.root.id
-        dirty = true
+        dirty = savedDoc != doc
+    }
+
+    /** Commit any inline canvas edit before starting another operation. */
+    private fun flushEdit() {
+        if (editingId != null) commitEdit()
     }
 
     // ------------------------------------------------------------------ documents
@@ -123,6 +155,7 @@ class EditorState {
     fun newBlank() {
         val s = blankSheet()
         doc = MindMapDoc(sheets = listOf(s))
+        savedDoc = doc
         sheetIndex = 0
         fileName = null
         dirty = false
@@ -138,6 +171,7 @@ class EditorState {
 
     fun fromTemplate(t: TemplateInfo) {
         doc = Templates.createDocument(t)
+        savedDoc = null
         sheetIndex = 0
         fileName = null
         dirty = true
@@ -153,6 +187,7 @@ class EditorState {
 
     fun openDoc(name: String, newDoc: MindMapDoc) {
         doc = newDoc
+        savedDoc = newDoc
         sheetIndex = 0
         fileName = name
         dirty = false
@@ -167,26 +202,48 @@ class EditorState {
         toast("已打开 $name")
     }
 
+    /** Restore a crash-recovery snapshot: content is treated as unsaved. */
+    fun restoreRecovered(recovered: MindMapDoc) {
+        doc = recovered
+        savedDoc = null
+        sheetIndex = 0
+        fileName = null
+        dirty = true
+        undoStack.clear()
+        redoStack.clear()
+        selectedId = sheet.root.id
+        editingId = null
+        searchQuery = ""
+        screen = Screen.EDITOR
+        showTemplates = false
+        fitToken++
+        toast("已恢复上次未保存的编辑")
+    }
+
     fun markSaved(name: String) {
         fileName = name
+        savedDoc = doc
         dirty = false
+        lastCoalesceKey = null
         toast("已保存：$name")
     }
 
     fun suggestedHmmName(): String = DocCodec.sanitizeFileName(sheet.title.ifBlank { "未命名导图" }) + "." + DocCodec.EXTENSION
 
     fun setSheetTitle(title: String) {
-        edit { it.copy(title = title) }
+        val t = title.trim().ifEmpty { "未命名导图" }
+        edit { it.copy(title = t) }
     }
 
     // ------------------------------------------------------------------ selection / editing
 
     fun select(id: String?) {
+        if (editingId != null && editingId != id) commitEdit()
         selectedId = id
-        if (editingId != null && editingId != id) editingId = null
     }
 
     fun startEdit(id: String? = selectedId) {
+        if (editingId != null && editingId != id) commitEdit()
         if (id == null) return
         val node = sheet.root.findById(id) ?: return
         selectedId = id
@@ -200,6 +257,7 @@ class EditorState {
         val id = editingId ?: return
         val titleRaw = newTitle ?: editingDraft
         editingId = null
+        lastCoalesceKey = null
         val title = titleRaw.trim().ifEmpty { "未命名" }
         val cur = sheet.root.findById(id) ?: return
         if (cur.title == title) return
@@ -209,6 +267,7 @@ class EditorState {
     // ------------------------------------------------------------------ topic ops
 
     fun addChild() {
+        flushEdit()
         val parentId = selectedId ?: sheet.root.id
         val parent = sheet.root.findById(parentId) ?: return
         val t = Topic(id = Ids.next(), title = "")
@@ -219,6 +278,7 @@ class EditorState {
     }
 
     fun addSibling() {
+        flushEdit()
         val selId = selectedId
         val rootId = sheet.root.id
         if (selId == null || selId == rootId) { addChild(); return }
@@ -230,6 +290,7 @@ class EditorState {
     }
 
     fun deleteSelected() {
+        flushEdit()
         val id = selectedId ?: return
         if (id == sheet.root.id) { toast("中心主题不能删除"); return }
         val parentId = sheet.root.findParentOf(id)?.id
@@ -238,9 +299,12 @@ class EditorState {
         edit { s -> s.copy(root = newRoot).pruneDanglingRelations() }
         selectedId = parentId ?: newRoot.id
         editingId = null
+        val deleted = removed.countAll()
+        toast(if (deleted > 1) "已删除 $deleted 个主题（含子树），可撤销" else "已删除主题，可撤销")
     }
 
     fun toggleCollapse(id: String? = selectedId) {
+        flushEdit()
         if (id == null) return
         val node = sheet.root.findById(id) ?: return
         if (node.children.isEmpty()) return
@@ -248,7 +312,15 @@ class EditorState {
     }
 
     fun moveSelected(delta: Int) {
+        flushEdit()
         val id = selectedId ?: return
+        val parent = sheet.root.findParentOf(id) ?: run { toast("中心主题不能移动"); return }
+        val idx = parent.indexOfChild(id)
+        val target = idx + delta
+        if (idx < 0 || target < 0 || target >= parent.children.size) {
+            toast(if (delta < 0) "已在最前" else "已在最后")
+            return
+        }
         editTree { root -> root.moveBy(id, delta) }
     }
 
@@ -263,9 +335,15 @@ class EditorState {
         edit { it.copy(themeId = id) }
     }
 
-    fun updateSelected(coalesceKey: String? = null, block: (Topic) -> Topic) {
+    fun updateSelected(coalesceKey: String? = null, timed: Boolean = false, block: (Topic) -> Topic) {
+        flushEdit()
         val id = selectedId ?: return
-        editTree(if (coalesceKey != null) coalesceKey + ":" + id else null) { root -> root.updateById(id, block) }
+        editTree(if (coalesceKey != null) "$coalesceKey:$id" else null, timed) { root -> root.updateById(id, block) }
+    }
+
+    fun finishTitleSession() {
+        updateSelected("title") { it.copy(title = it.title.trim().ifEmpty { "未命名" }) }
+        breakCoalesce()
     }
 
     fun toggleMarker(marker: String) {
@@ -277,6 +355,8 @@ class EditorState {
     fun addLabel(text: String) {
         val lb = text.trim()
         if (lb.isEmpty()) return
+        val cur = selected ?: return
+        if (lb in cur.labels) { toast("标签已存在"); return }
         updateSelected { t -> if (lb in t.labels) t else t.copy(labels = t.labels + lb) }
     }
 
@@ -289,7 +369,9 @@ class EditorState {
     }
 
     fun setTaskProgress(v: Int) {
-        updateSelected(coalesceKey = "task") { t -> t.copy(task = (t.task ?: TaskInfo()).copy(progress = v.coerceIn(0, 100))) }
+        updateSelected(coalesceKey = "task", timed = true) { t ->
+            t.copy(task = (t.task ?: TaskInfo()).copy(progress = v.coerceIn(0, 100)))
+        }
     }
 
     fun setTaskPriority(p: Int) {
@@ -319,6 +401,13 @@ class EditorState {
         updateSelected { it.copy(style = null) }
     }
 
+    fun resetFontStyle() {
+        updateSelected { t ->
+            val st = t.style ?: return@updateSelected t
+            t.copy(style = st.copy(fontSize = null, bold = null))
+        }
+    }
+
     private fun mergeStyle(cur: TopicStyle?, transform: (TopicStyle) -> TopicStyle): TopicStyle =
         transform(cur ?: TopicStyle())
 
@@ -328,6 +417,7 @@ class EditorState {
     }
 
     fun toggleBoundaryOnSelected() {
+        flushEdit()
         val id = selectedId ?: return
         edit { s ->
             if (s.boundaries.any { id in it.topics }) {
@@ -339,6 +429,7 @@ class EditorState {
     }
 
     fun addSummaryOnSelected() {
+        flushEdit()
         val id = selectedId ?: return
         val node = sheet.root.findById(id) ?: return
         if (node.children.isEmpty()) { toast("请选择一个有子主题的节点"); return }
@@ -347,6 +438,7 @@ class EditorState {
     }
 
     fun beginSearchJump(matches: List<String>) {
+        flushEdit()
         if (matches.isEmpty()) return
         val cur = selectedId
         val idx = matches.indexOf(cur)
@@ -358,4 +450,8 @@ class EditorState {
     }
 
     fun requestFit() { fitToken++ }
+
+    companion object {
+        const val MAX_HISTORY = 120
+    }
 }
