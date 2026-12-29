@@ -1,5 +1,6 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.io.File
 
 plugins {
     kotlin("multiplatform")
@@ -118,5 +119,111 @@ compose.desktop {
                 upgradeUuid = "6f0a9c1e-1f0e-4d2a-9d3c-0e5f2a7b8c11"
             }
         }
+    }
+}
+
+if (System.getProperty("os.name").lowercase().contains("windows")) {
+    val installerResources = layout.buildDirectory.dir("installer/resources")
+    val installerMsiDir = layout.buildDirectory.dir("compose/binaries/main/msi")
+    val installerMsiFile = layout.buildDirectory.file("compose/binaries/main/msi/HelloMind-0.1.0.msi")
+    val appImageDir = layout.buildDirectory.dir("compose/binaries/main/app/HelloMind")
+    val installerIcon = file("src/desktopMain/resources/icon.ico")
+
+    val generateInstallerArtwork by tasks.registering(Exec::class) {
+        group = "distribution"
+        description = "Generates branded WiX bitmaps for the Windows installer."
+        inputs.dir(rootProject.file("installer/wix"))
+        inputs.file(rootProject.file("scripts/gen_installer_assets.py"))
+        outputs.dir(installerResources)
+
+        doFirst {
+            val resourcesDir = installerResources.get().asFile
+            delete(resourcesDir)
+            copy {
+                from(rootProject.file("installer/wix"))
+                into(resourcesDir)
+            }
+
+            // jpackage only copies known WiX resources into its config directory,
+            // so the generated bitmaps are referenced by absolute build-time paths.
+            val mainWxs = resourcesDir.resolve("main.wxs")
+            val dialogPath = resourcesDir.resolve("dialog.bmp").invariantSeparatorsPath
+            val bannerPath = resourcesDir.resolve("banner.bmp").invariantSeparatorsPath
+            mainWxs.writeText(
+                mainWxs.readText()
+                    .replace("@DIALOG_BMP@", dialogPath)
+                    .replace("@BANNER_BMP@", bannerPath)
+            )
+        }
+
+        commandLine(
+            "python",
+            rootProject.file("scripts/gen_installer_assets.py").absolutePath,
+            installerResources.get().asFile.absolutePath
+        )
+    }
+
+    val packageBrandedMsi by tasks.registering(Exec::class) {
+        group = "distribution"
+        description = "Builds the Chinese branded HelloMind MSI with custom WiX artwork."
+        dependsOn("createDistributable", ":unzipWix", generateInstallerArtwork)
+
+        inputs.dir(appImageDir)
+        inputs.dir(installerResources)
+        inputs.file(rootProject.file("scripts/polish_msi.ps1"))
+        outputs.file(installerMsiFile)
+
+        val wixDir = rootProject.layout.buildDirectory.dir("wix311").get().asFile
+        environment(
+            "PATH",
+            wixDir.absolutePath + File.pathSeparator + System.getenv("PATH")
+        )
+        // jpackage selects its WiX localization from the JVM default locale.
+        environment("JDK_JAVA_OPTIONS", "-Duser.language=zh -Duser.country=CN")
+
+        val jpackage = File(System.getProperty("java.home"), "bin/jpackage.exe")
+        commandLine(
+            jpackage.absolutePath,
+            "--type", "msi",
+            "--app-image", appImageDir.get().asFile.absolutePath,
+            "--resource-dir", installerResources.get().asFile.absolutePath,
+            "--dest", installerMsiDir.get().asFile.absolutePath,
+            "--name", "HelloMind",
+            "--app-version", "0.1.0",
+            "--vendor", "looomix",
+            "--description", "HelloMind - open-source offline mind mapping",
+            "--icon", installerIcon.absolutePath,
+            "--about-url", "https://github.com/looomix/HelloMind",
+            "--win-help-url", "https://github.com/looomix/HelloMind/issues",
+            "--win-update-url", "https://github.com/looomix/HelloMind/releases",
+            "--win-dir-chooser",
+            "--win-per-user-install",
+            "--win-shortcut",
+            "--win-menu",
+            "--win-menu-group", "HelloMind",
+            "--win-upgrade-uuid", "6f0a9c1e-1f0e-4d2a-9d3c-0e5f2a7b8c11"
+        )
+
+        doLast {
+            val msi = installerMsiFile.get().asFile
+            if (!msi.isFile) {
+                throw GradleException("jpackage did not produce the expected MSI: $msi")
+            }
+            exec {
+                commandLine(
+                    "powershell.exe",
+                    "-NoProfile",
+                    "-ExecutionPolicy", "Bypass",
+                    "-File", rootProject.file("scripts/polish_msi.ps1").absolutePath,
+                    "-MsiPath", msi.absolutePath
+                )
+            }
+        }
+    }
+
+    // Keep the familiar packageMsi entry point, but route it through the branded build.
+    tasks.matching { it.name == "packageMsi" }.configureEach {
+        enabled = false
+        dependsOn(packageBrandedMsi)
     }
 }
