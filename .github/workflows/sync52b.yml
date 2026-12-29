@@ -7,7 +7,6 @@ permissions:
   actions: write
 jobs:
   sync:
-    if: ${{ github.event.head_commit.message != 'feat(editor): enlarge panel controls and add actionable feedback' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
