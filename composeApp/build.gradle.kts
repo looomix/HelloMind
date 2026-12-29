@@ -178,13 +178,16 @@ if (System.getProperty("os.name").lowercase().contains("windows")) {
             "PATH",
             wixDir.absolutePath + File.pathSeparator + System.getenv("PATH")
         )
-        // jpackage selects its WiX localization from the JVM default locale.
-        environment("JDK_JAVA_OPTIONS", "-Duser.language=zh -Duser.country=CN")
+        // Keep jpackage's JVM locale deterministic on foreign CI runners.
+        val chineseLocaleOptions = "-Duser.language=zh -Duser.country=CN"
+        environment("JDK_JAVA_OPTIONS", chineseLocaleOptions)
+        environment("JAVA_TOOL_OPTIONS", chineseLocaleOptions)
 
         val jpackage = File(System.getProperty("java.home"), "bin/jpackage.exe")
         commandLine(
             jpackage.absolutePath,
             "--type", "msi",
+            "--verbose",
             "--app-image", appImageDir.get().asFile.absolutePath,
             "--resource-dir", installerResources.get().asFile.absolutePath,
             "--dest", installerMsiDir.get().asFile.absolutePath,

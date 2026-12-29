@@ -28,6 +28,7 @@
     Id="$(var.JpProductCode)"
     Name="$(var.JpAppName)"
     Language="$(var.JpProductLanguage)"
+    Codepage="936"
     Version="$(var.JpAppVersion)"
     Manufacturer="$(var.JpAppVendor)"
     UpgradeCode="$(var.JpProductUpgradeCode)">
@@ -37,7 +38,10 @@
       Manufacturer="$(var.JpAppVendor)"
       InstallerVersion="$(var.JpInstallerVersion)"
       Compressed="$(var.JpCompressedMsi)"
-      InstallScope="$(var.JpInstallScope)" Platform="x64"
+      InstallScope="$(var.JpInstallScope)"
+      Platform="x64"
+      Languages="$(var.JpProductLanguage)"
+      SummaryCodepage="936"
     />
 
     <Media Id="1" Cabinet="Data.cab" EmbedCab="yes" />
@@ -78,7 +82,7 @@
     <CustomAction Id="JpSetARPCONTACT" Property="ARPCONTACT" Value="$(var.JpAppVendor)" />
     <CustomAction Id="JpSetARPSIZE" Property="ARPSIZE" Value="$(var.JpAppSizeKb)" />
 
-    <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT" Value="感谢安装 HelloMind。开源仓库：https://github.com/looomix/HelloMind；支持邮箱：wu011111@gmail.com" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT" Value="!(loc.HelloMindExitText)" />
 
     <?ifdef JpHelpURL ?>
       <CustomAction Id="JpSetARPHELPLINK" Property="ARPHELPLINK" Value="$(var.JpHelpURL)" />

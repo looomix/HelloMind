@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WixLocalization Culture="zh-CN" Codepage="936" xmlns="http://schemas.microsoft.com/wix/2006/localization">
+  <String Id="HelloMindExitText">感谢安装 HelloMind。开源仓库：https://github.com/looomix/HelloMind；支持邮箱：wu011111@gmail.com</String>
+</WixLocalization>
