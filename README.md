@@ -93,7 +93,7 @@
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| Windows 10/11 x64 | `HelloMind-<version>.msi` | 安装包（开始菜单 + 桌面快捷方式） |
+| Windows 10/11 x64 | `HelloMind-<version>.msi` | 中文品牌安装向导，支持自选目录、开始菜单与桌面快捷方式 |
 | Windows 10/11 x64 | `HelloMind-Windows-x64.zip` | 免安装绿色版，解压后运行 `HelloMind.exe` |
 | Android 8.0+（API 26+） | `HelloMind-android-release.apk` | 正式版 APK |
 | Android 8.0+（API 26+） | `HelloMind-android-debug.apk` | 调试版 APK |
@@ -150,8 +150,9 @@ gradle :composeApp:assembleRelease
 # 产物：composeApp/build/outputs/apk/release/composeApp-release.apk
 
 # 6. 构建 Windows 桌面分发
-gradle :composeApp:createDistributable   # 免安装应用目录（含 HelloMind.exe）
-gradle :composeApp:packageMsi            # MSI 安装包（Windows 需要 WiX Toolset）
+gradle :composeApp:createDistributable      # 免安装应用目录（含 HelloMind.exe）
+gradle :composeApp:packageBrandedMsi       # 中文品牌 MSI（自动生成安装向导图片并调用 jpackage/WiX）
+# 兼容入口：packageMsi 已路由到 packageBrandedMsi
 ```
 
 ### Android 正式签名（可选）
@@ -198,7 +199,10 @@ HelloMind/
 │       └── desktopTest/                  # 单元测试
 ├── design/                               # LOGO 母版（1024px PNG，品牌唯一视觉源）
 ├── docs/                                 # README 配图（横幅、截图、矢量 logo）
+├── installer/wix/                        # Windows MSI/WiX 模板与中文安装器配置
 ├── scripts/gen_icons.py                  # 由母版生成全平台图标（Android mipmaps / ico / 横幅）
+├── scripts/gen_installer_assets.py       # 生成 MSI 向导顶部与完成页品牌图
+├── scripts/polish_msi.ps1                # 将原生 MSI 分段进度块调整为连续细线进度条
 ├── scripts/bootstrap_assets.py           # CI 首次运行时补齐二进制素材（缺失时才下载）
 └── .github/workflows/build.yml           # CI：测试 + Android APK + Windows 安装包 + Release
 ```
