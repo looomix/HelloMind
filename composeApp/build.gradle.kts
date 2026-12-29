@@ -59,8 +59,8 @@ android {
         applicationId = "com.hellomind.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
     }
 
     sourceSets["main"].apply {
@@ -108,7 +108,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi)
             packageName = "HelloMind"
-            packageVersion = "0.1.0"
+            packageVersion = "0.1.1"
             description = "HelloMind - open-source offline mind mapping"
             vendor = "HelloMind"
             windows {
@@ -125,7 +125,7 @@ compose.desktop {
 if (System.getProperty("os.name").lowercase().contains("windows")) {
     val installerResources = layout.buildDirectory.dir("installer/resources")
     val installerMsiDir = layout.buildDirectory.dir("compose/binaries/main/msi")
-    val installerMsiFile = layout.buildDirectory.file("compose/binaries/main/msi/HelloMind-0.1.0.msi")
+    val installerMsiFile = layout.buildDirectory.file("compose/binaries/main/msi/HelloMind-0.1.1.msi")
     val appImageDir = layout.buildDirectory.dir("compose/binaries/main/app/HelloMind")
     val installerIcon = file("src/desktopMain/resources/icon.ico")
 
@@ -189,7 +189,7 @@ if (System.getProperty("os.name").lowercase().contains("windows")) {
             "--resource-dir", installerResources.get().asFile.absolutePath,
             "--dest", installerMsiDir.get().asFile.absolutePath,
             "--name", "HelloMind",
-            "--app-version", "0.1.0",
+            "--app-version", "0.1.1",
             "--vendor", "looomix",
             "--description", "HelloMind - open-source offline mind mapping",
             "--icon", installerIcon.absolutePath,

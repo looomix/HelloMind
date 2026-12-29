@@ -93,7 +93,7 @@ def make_dialog(path: str) -> None:
     if sub_font:
         d.text((30, 153), "离线思维导图", font=sub_font, fill=(224, 231, 255, 235))
 
-    pill = "v0.1.0"
+    pill = "v0.1.1"
     if version_font:
         tw = d.textlength(pill, font=version_font)
         overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
