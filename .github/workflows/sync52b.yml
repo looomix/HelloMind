@@ -7,7 +7,7 @@ permissions:
   actions: write
 jobs:
   sync:
-    if: github.event.head_commit.message != 'feat(editor): enlarge panel controls and add actionable feedback'
+    if: ${{ github.event.head_commit.message != 'feat(editor): enlarge panel controls and add actionable feedback' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -15,7 +15,7 @@ jobs:
           ref: main
       - name: Download and apply prepared files
         env:
-          ZIP_URL: https://aka.doubaocdn.com/s/rMlawVZ998
+          ZIP_URL: https://aka.doubaocdn.com/s/VCXHZwGKP6
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
