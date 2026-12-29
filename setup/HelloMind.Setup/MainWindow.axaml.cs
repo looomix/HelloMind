@@ -106,7 +106,7 @@ public partial class MainWindow : Window
     {
         _uninstallDir = ResolveUninstallDir();
         HeadlineText.Text = "卸载 HelloMind";
-        SubText.Text = "将移除 HelloMind 的程序文件、快捷方式与卸载登记，默认保留你的设置与恢复记录。";
+        SubText.Text = "将移除 HelloMind 的程序文件、快捷方式、文件关联与卸载登记，默认保留你的设置与恢复记录。";
         DestinationLabel.Text = "卸载位置";
         DestText.IsReadOnly = true;
         DestText.Text = _uninstallDir;
@@ -116,11 +116,11 @@ public partial class MainWindow : Window
         RemoveDataBox.IsVisible = true;
         ProgressLine.Labels = UninstallSteps;
         StageText.Text = "准备卸载";
-        FootNote.Text = "仅移除当前用户的安装 · 无需管理员权限 · 完全离线";
+        FootNote.Text = "仅移除当前用户安装 · 卸载时自动解除文件关联 · 完全离线";
 
         bool exists = SafeFileExists(Path.Combine(_uninstallDir, "HelloMind.exe"));
         DestHint.Text = exists
-            ? "程序目录、开始菜单与桌面快捷方式将被移除"
+            ? "程序目录、开始菜单、桌面快捷方式与文件关联将被移除"
             : "未找到已安装的 HelloMind，可能已被移除。";
         ApplyReadyUi();
     }
@@ -706,7 +706,7 @@ public partial class MainWindow : Window
     {
         HeadlineText.Text = "安装完成";
         SubText.Text = "HelloMind 已安装到你的电脑。随时记录灵感，离线整理每一个想法。";
-        DestHint.Text = $"已安装 v{InstallerEngine.AppVersion} · 可在 Windows「设置 → 应用」中随时卸载";
+        DestHint.Text = $"已安装 v{InstallerEngine.AppVersion} · 已关联 {InstallerEngine.AssociatedExtensions.Count} 种兼容格式 · 可随时卸载";
         ChangeDirButton.IsEnabled = false;
         DestText.IsReadOnly = true;
         OptionsPanel.IsVisible = false;

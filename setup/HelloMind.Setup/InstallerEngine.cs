@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -33,6 +34,22 @@ public sealed class InstallerEngine
     public const string Publisher = "looomix";
     public const string AppExeName = "HelloMind.exe";
     public const string UninstallExeName = "uninstall.exe";
+    public const string ProgId = "HelloMind.Document";
+    public const string CapabilitiesRegSubKey = @"Software\HelloMind\Capabilities";
+    public const string RegisteredApplicationName = "HelloMind";
+    public const string AssociationBackupRegSubKey = @"Software\HelloMind\FileAssociationBackup";
+
+    /// <summary>HelloMind 可打开的全部兼容扩展名（安装时设为当前用户默认打开方式）。</summary>
+    public static readonly IReadOnlyList<string> AssociatedExtensions = new[]
+    {
+        ".hmm", ".hmind", ".xmind", ".md", ".markdown", ".txt", ".opml", ".mm", ".json"
+    };
+
+    private const int SHCNE_ASSOCCHANGED = 0x08000000;
+    private const int SHCNF_IDLIST = 0x0000;
+
+    [DllImport("shell32.dll")]
+    private static extern void SHChangeNotify(int eventId, int flags, IntPtr item1, IntPtr item2);
 
     private static readonly Regex MsiProductCodePattern =
         new(@"/[xi]\s*(\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\})",
@@ -557,10 +574,7 @@ public sealed class InstallerEngine
             foreach (var staged in Directory.EnumerateFileSystemEntries(staging))
             {
                 string dest = Path.Combine(root, Path.GetFileName(staged));
-                if (Directory.Exists(staged))
-                    Directory.Move(staged, dest);
-                else
-                    File.Move(staged, dest);
+                MoveEntryWithRetry(staged, dest);
             }
             TryDeleteDirectory(staging);
 
@@ -584,11 +598,75 @@ public sealed class InstallerEngine
 
             reporter.Report(2, "写入系统集成", "登记卸载信息…", 0.96, force: true);
             WriteUninstallRegistration(root, targetExe, targetUninstall, totalBytes);
+            reporter.Report(2, "写入系统集成", "登记默认打开方式…", 0.98, force: true);
+            try
+            {
+                RegisterFileAssociations(targetExe);
+            }
+            catch
+            {
+                // 文件关联属于系统集成的增强项，失败不应回滚已经完成的程序安装。
+            }
         }
         catch
         {
             TryDeleteDirectory(staging);
             throw;
+        }
+    }
+
+    /// <summary>
+    /// 把暂存目录中的条目移动到安装目录。杀毒/索引器可能短暂占用新写入的文件夹，
+    /// 直接 Directory.Move 偶尔会抛 Access Denied；先短重试，仍失败则退回复制后删除，
+    /// 避免“全新安装到任意文件夹”在最后替换阶段失败。
+    /// </summary>
+    private static void MoveEntryWithRetry(string source, string dest)
+    {
+        for (int attempt = 0; attempt < 5; attempt++)
+        {
+            try
+            {
+                if (Directory.Exists(source))
+                    Directory.Move(source, dest);
+                else
+                    File.Move(source, dest);
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (attempt >= 4)
+                    break;
+                Thread.Sleep(180 * (attempt + 1));
+            }
+        }
+
+        if (Directory.Exists(source))
+        {
+            CopyDirectoryRecursive(source, dest);
+            TryDeleteDirectory(source);
+        }
+        else
+        {
+            File.Copy(source, dest, overwrite: true);
+            File.SetAttributes(source, FileAttributes.Normal);
+            File.Delete(source);
+        }
+    }
+
+    private static void CopyDirectoryRecursive(string source, string dest)
+    {
+        Directory.CreateDirectory(dest);
+        foreach (string dir in Directory.EnumerateDirectories(source, "*", SearchOption.AllDirectories))
+        {
+            string rel = Path.GetRelativePath(source, dir);
+            Directory.CreateDirectory(Path.Combine(dest, rel));
+        }
+        foreach (string file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+        {
+            string rel = Path.GetRelativePath(source, file);
+            string target = Path.Combine(dest, rel);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(file, target, overwrite: true);
         }
     }
 
@@ -711,6 +789,14 @@ public sealed class InstallerEngine
         {
             failures.Add($"卸载登记（{ex.Message}）");
         }
+        try
+        {
+            UnregisterFileAssociations();
+        }
+        catch (Exception ex)
+        {
+            failures.Add($"文件关联（{ex.Message}）");
+        }
 
         if (removeUserData)
         {
@@ -754,6 +840,224 @@ public sealed class InstallerEngine
         key.SetValue("URLInfoAbout", "https://github.com/looomix/HelloMind", RegistryValueKind.String);
         key.SetValue("HelpLink", "https://github.com/looomix/HelloMind/issues", RegistryValueKind.String);
         key.SetValue("URLUpdateInfo", "https://github.com/looomix/HelloMind/releases", RegistryValueKind.String);
+    }
+
+    /// <summary>HelloMind.exe 打开单个关联文件的命令行（"%1" 由 Shell 替换为实际文件路径）。</summary>
+    public static string BuildOpenCommand(string exePath) => $"\"{exePath}\" \"%1\"";
+
+    /// <summary>
+    /// 将 HelloMind 登记为当前用户下所有兼容扩展名的默认打开程序：
+    /// ProgID（图标 + shell open 命令）、RegisteredApplications/Capabilities、每个扩展名的
+    /// HKCU\Software\Classes 默认值与 OpenWithProgids，并清理旧 UserChoice 让新关联立即生效。
+    /// 所有写入都在 HKCU，无需管理员权限。
+    /// </summary>
+    public static void RegisterFileAssociations(string exePath)
+    {
+        string command = BuildOpenCommand(exePath);
+        string icon = $"\"{exePath}\",0";
+
+        using (var prog = Registry.CurrentUser.CreateSubKey($@"Software\Classes\{ProgId}", writable: true)
+                         ?? throw new InvalidOperationException("无法写入文件类型登记。"))
+        {
+            prog.SetValue("", "HelloMind 思维导图", RegistryValueKind.String);
+            prog.SetValue("FriendlyTypeName", "HelloMind 思维导图", RegistryValueKind.String);
+            using (var iconKey = prog.CreateSubKey("DefaultIcon"))
+                iconKey?.SetValue("", icon, RegistryValueKind.String);
+            using (var cmdKey = prog.CreateSubKey(@"shell\open\command"))
+                cmdKey?.SetValue("", command, RegistryValueKind.String);
+        }
+
+        using (var caps = Registry.CurrentUser.CreateSubKey(CapabilitiesRegSubKey, writable: true)
+                          ?? throw new InvalidOperationException("无法写入应用能力登记。"))
+        {
+            caps.SetValue("ApplicationName", DisplayName, RegistryValueKind.String);
+            caps.SetValue("ApplicationDescription", "开源、免费、完全离线的思维导图软件", RegistryValueKind.String);
+            caps.SetValue("ApplicationIcon", icon, RegistryValueKind.String);
+            using var fa = caps.CreateSubKey("FileAssociations");
+            if (fa != null)
+            {
+                foreach (string ext in AssociatedExtensions)
+                    fa.SetValue(ext, ProgId, RegistryValueKind.String);
+            }
+        }
+
+        using (var regApps = Registry.CurrentUser.CreateSubKey(@"Software\RegisteredApplications", writable: true))
+            regApps?.SetValue(RegisteredApplicationName, CapabilitiesRegSubKey, RegistryValueKind.String);
+
+        using (var app = Registry.CurrentUser.CreateSubKey($@"Software\Classes\Applications\{AppExeName}", writable: true))
+        {
+            app?.SetValue("FriendlyAppName", DisplayName, RegistryValueKind.String);
+            using (var supported = app?.CreateSubKey("SupportedTypes"))
+            {
+                if (supported != null)
+                {
+                    foreach (string ext in AssociatedExtensions)
+                        supported.SetValue(ext, "", RegistryValueKind.String);
+                }
+            }
+            using (var appIcon = app?.CreateSubKey("DefaultIcon"))
+                appIcon?.SetValue("", icon, RegistryValueKind.String);
+            using (var appCmd = app?.CreateSubKey(@"shell\open\command"))
+                appCmd?.SetValue("", command, RegistryValueKind.String);
+        }
+
+        using var backup = Registry.CurrentUser.CreateSubKey(AssociationBackupRegSubKey, writable: true);
+        foreach (string ext in AssociatedExtensions)
+        {
+            string extKeyPath = $@"Software\Classes\{ext}";
+            using (var extKey = Registry.CurrentUser.CreateSubKey(extKeyPath, writable: true)
+                                ?? throw new InvalidOperationException($"无法登记 {ext} 文件关联。"))
+            {
+                string? previousDefault = extKey.GetValue("") as string;
+                // 备份安装前的实际默认程序：Windows 的 UserChoice/UserChoiceLatest 优先级高于
+                // Classes\.ext 默认值，卸载时用它恢复为原先的默认类名。
+                string? oldChoice = ReadUserChoiceProgId(ext);
+                if (backup != null && backup.GetValue(ext + "|choice") == null &&
+                    !string.IsNullOrWhiteSpace(oldChoice) && !IsHelloMindAssociation(oldChoice))
+                {
+                    backup.SetValue(ext + "|choice", oldChoice, RegistryValueKind.String);
+                }
+                if (backup != null && backup.GetValue(ext) == null &&
+                    !string.IsNullOrWhiteSpace(previousDefault) &&
+                    !string.Equals(previousDefault, ProgId, StringComparison.OrdinalIgnoreCase))
+                {
+                    backup.SetValue(ext, previousDefault, RegistryValueKind.String);
+                }
+                extKey.SetValue("", ProgId, RegistryValueKind.String);
+                using (var openWith = extKey.CreateSubKey("OpenWithProgids"))
+                    openWith?.SetValue(ProgId, "", RegistryValueKind.String);
+            }
+
+            using (var feOpenWith = Registry.CurrentUser.CreateSubKey(
+                       $@"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\{ext}\OpenWithProgids", writable: true))
+            {
+                feOpenWith?.SetValue(ProgId, "", RegistryValueKind.String);
+            }
+
+            // Windows 10/11 的 UserChoice / UserChoiceLatest 带校验哈希，不能伪造；删除旧的
+            // 选择记录后，Shell 会回退到刚写入的 HKCU\Software\Classes\.ext 默认值。
+            TryResetUserChoice(ext);
+        }
+
+        NotifyAssociationsChanged();
+    }
+
+    /// <summary>移除 HelloMind 写入的文件关联，并尽量恢复安装前的默认类名。</summary>
+    public static void UnregisterFileAssociations()
+    {
+        using var backup = Registry.CurrentUser.OpenSubKey(AssociationBackupRegSubKey);
+        foreach (string ext in AssociatedExtensions)
+        {
+            try
+            {
+                using (var extKey = Registry.CurrentUser.OpenSubKey($@"Software\Classes\{ext}", writable: true))
+                {
+                    if (extKey != null)
+                    {
+                        string? current = extKey.GetValue("") as string;
+                        if (string.Equals(current, ProgId, StringComparison.OrdinalIgnoreCase))
+                        {
+                            string? restoredChoice = backup?.GetValue(ext + "|choice") as string;
+                            string? restore = !string.IsNullOrWhiteSpace(restoredChoice) ? restoredChoice : backup?.GetValue(ext) as string;
+                            if (!string.IsNullOrWhiteSpace(restore))
+                                extKey.SetValue("", restore, RegistryValueKind.String);
+                            else
+                                extKey.DeleteValue("", throwOnMissingValue: false);
+                        }
+                        using var openWith = extKey.OpenSubKey("OpenWithProgids", writable: true);
+                        openWith?.DeleteValue(ProgId, throwOnMissingValue: false);
+                    }
+                }
+
+                using (var feOpenWith = Registry.CurrentUser.OpenSubKey(
+                           $@"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\{ext}\OpenWithProgids", writable: true))
+                {
+                    feOpenWith?.DeleteValue(ProgId, throwOnMissingValue: false);
+                }
+
+                RemoveHelloMindUserChoice(ext);
+            }
+            catch
+            {
+                // 某个扩展名的登记被系统策略锁定时，继续清理其余扩展名。
+            }
+        }
+
+        TryDeleteKey($@"Software\Classes\{ProgId}");
+        TryDeleteKey($@"Software\Classes\Applications\{AppExeName}");
+        try
+        {
+            using var regApps = Registry.CurrentUser.OpenSubKey(@"Software\RegisteredApplications", writable: true);
+            regApps?.DeleteValue(RegisteredApplicationName, throwOnMissingValue: false);
+        }
+        catch { /* 忽略 */ }
+        TryDeleteKey(@"Software\HelloMind");
+        NotifyAssociationsChanged();
+    }
+
+    private static bool IsHelloMindAssociation(string? progId)
+    {
+        if (string.IsNullOrWhiteSpace(progId))
+            return false;
+        return string.Equals(progId, ProgId, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(progId, $@"Applications\{AppExeName}", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(progId, AppExeName, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string? ReadUserChoiceProgId(string ext)
+    {
+        string basePath = $@"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\{ext}";
+        try
+        {
+            using (var uc = Registry.CurrentUser.OpenSubKey(basePath + @"\UserChoice"))
+            {
+                if (uc?.GetValue("ProgId") is string p && !string.IsNullOrWhiteSpace(p))
+                    return p;
+            }
+            using (var ucl = Registry.CurrentUser.OpenSubKey(basePath + @"\UserChoiceLatest"))
+            {
+                if (ucl?.GetValue("ProgId") is string p1 && !string.IsNullOrWhiteSpace(p1))
+                    return p1;
+            }
+            using (var uclProg = Registry.CurrentUser.OpenSubKey(basePath + @"\UserChoiceLatest\ProgId"))
+            {
+                if (uclProg?.GetValue("ProgId") is string p2 && !string.IsNullOrWhiteSpace(p2))
+                    return p2;
+            }
+        }
+        catch { /* 权限受限时忽略 */ }
+        return null;
+    }
+
+    private static void RemoveHelloMindUserChoice(string ext)
+    {
+        string basePath = $@"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\{ext}";
+        try
+        {
+            if (IsHelloMindAssociation(ReadUserChoiceProgId(ext)))
+                TryResetUserChoice(ext);
+        }
+        catch { /* 忽略 */ }
+    }
+
+    private static void TryResetUserChoice(string ext)
+    {
+        string basePath = $@"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\{ext}";
+        // Win10 使用 UserChoice；Win11 较新版本还会同时写 UserChoiceLatest。
+        TryDeleteKey(basePath + @"\UserChoice");
+        TryDeleteKey(basePath + @"\UserChoiceLatest");
+    }
+
+    private static void TryDeleteKey(string subKey)
+    {
+        try { Registry.CurrentUser.DeleteSubKeyTree(subKey, throwOnMissingSubKey: false); }
+        catch { /* 忽略 */ }
+    }
+
+    private static void NotifyAssociationsChanged()
+    {
+        try { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, IntPtr.Zero, IntPtr.Zero); }
+        catch { /* 忽略 Shell 通知失败 */ }
     }
 
     public static bool TryDeleteDirectory(string dir)

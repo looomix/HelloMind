@@ -39,6 +39,12 @@ fun main(args: Array<String>) = application {
     val controller = remember {
         AppController(state, scope).also { c -> c.onExit = { exitApplication() } }
     }
+    val startupFile = remember {
+        args.asSequence()
+            .filterNot { it.startsWith("--") }
+            .map { it.trim().trim('"') }
+            .firstOrNull { it.isNotBlank() }
+    }
     val windowState = rememberWindowState(
         width = 1360.dp,
         height = 800.dp,
@@ -51,7 +57,16 @@ fun main(args: Array<String>) = application {
         icon = painterResource("icon.png"),
         onPreviewKeyEvent = { e -> controller.handleKey(e) }
     ) {
-        LaunchedEffect(Unit) { window.minimumSize = Dimension(920, 620) }
+        LaunchedEffect(Unit) {
+            window.minimumSize = Dimension(920, 620)
+            // Double-click / "Open with HelloMind" launches the exe with the file path as an argument.
+            val path = startupFile ?: return@LaunchedEffect
+            val file = File(path)
+            if (!file.isFile || file.extension.lowercase() !in AppController.OPEN_EXTENSIONS) return@LaunchedEffect
+            val res = withContext(Dispatchers.IO) { runCatching { file.name to file.readBytes() } }
+            res.onSuccess { (name, bytes) -> controller.openExternal(name, bytes, file.absolutePath) }
+                .onFailure { controller.state.toast("无法打开文件：${it.message ?: "未知错误"}") }
+        }
         // Drag a .hmm / .xmind / .md / .opml / .mm file onto the window to open it directly.
         DisposableEffect(window, controller) {
             fun filesOf(transferable: Transferable?): List<File> {
@@ -96,6 +111,6 @@ fun main(args: Array<String>) = application {
                 window.dropTarget = null
             }
         }
-        App(launchMode = args.firstOrNull { it.startsWith("--") }, externalController = controller)
+        App(launchMode = startupFile?.let { "--open" }, externalController = controller)
     }
 }

@@ -240,4 +240,68 @@ public class InstallerTests
         Assert.True(stats.InstalledBytes >= 0);
         Assert.True(stats.FileCount >= 0);
     }
+
+    [Fact]
+    public void FileAssociations_CoverEverySupportedOpenExtension()
+    {
+        string[] expected = { ".hmm", ".hmind", ".xmind", ".md", ".markdown", ".txt", ".opml", ".mm", ".json" };
+        Assert.Equal(expected, InstallerEngine.AssociatedExtensions);
+        Assert.Equal(".hmm", InstallerEngine.AssociatedExtensions[0]);
+        Assert.Equal(InstallerEngine.AssociatedExtensions.Count, InstallerEngine.AssociatedExtensions.Distinct().Count());
+        Assert.All(InstallerEngine.AssociatedExtensions, ext =>
+        {
+            Assert.StartsWith(".", ext);
+            Assert.Equal(ext.ToLowerInvariant(), ext);
+        });
+        Assert.Equal("HelloMind.Document", InstallerEngine.ProgId);
+        Assert.Equal("HelloMind", InstallerEngine.RegisteredApplicationName);
+    }
+
+    [Fact]
+    public void OpenCommand_QuotesExecutablePathAndPassesFileArgument()
+    {
+        const string exe = @"E:\Program Files (x86)\HelloMind\HelloMind.exe";
+        Assert.Equal($"\"{exe}\" \"%1\"", InstallerEngine.BuildOpenCommand(exe));
+    }
+
+    [Fact]
+    public void FileAssociations_RegisterAndUnregister_RoundTripWhenRequested()
+    {
+        // 会真实写入当前用户注册表，仅在显式开启的本地集成验证中运行。
+        if (Environment.GetEnvironmentVariable("HELLOMIND_ASSOC_TEST") != "1")
+            return;
+        const string exe = @"E:\Program Files (x86)\HelloMind\HelloMind.exe";
+        InstallerEngine.RegisterFileAssociations(exe);
+        try
+        {
+            using (var prog = Microsoft.Win32.Registry.CurrentUser.OpenSubKey($@"Software\Classes\{InstallerEngine.ProgId}"))
+            {
+                Assert.NotNull(prog);
+                Assert.Equal("HelloMind 思维导图", prog!.GetValue("") as string);
+                using var cmd = prog.OpenSubKey(@"shell\open\command");
+                Assert.Equal($"\"{exe}\" \"%1\"", cmd?.GetValue("") as string);
+            }
+            using (var regApps = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\RegisteredApplications"))
+                Assert.Equal(@"Software\HelloMind\Capabilities", regApps?.GetValue("HelloMind") as string);
+            foreach (string ext in InstallerEngine.AssociatedExtensions)
+            {
+                using var extKey = Microsoft.Win32.Registry.CurrentUser.OpenSubKey($@"Software\Classes\{ext}");
+                Assert.Equal(InstallerEngine.ProgId, extKey?.GetValue("") as string);
+            }
+        }
+        finally
+        {
+            InstallerEngine.UnregisterFileAssociations();
+        }
+        using (var prog = Microsoft.Win32.Registry.CurrentUser.OpenSubKey($@"Software\Classes\{InstallerEngine.ProgId}"))
+            Assert.Null(prog);
+        using (var regApps = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\RegisteredApplications"))
+            Assert.Null(regApps?.GetValue("HelloMind"));
+        foreach (string ext in InstallerEngine.AssociatedExtensions)
+        {
+            using var extKey = Microsoft.Win32.Registry.CurrentUser.OpenSubKey($@"Software\Classes\{ext}");
+            Assert.NotEqual(InstallerEngine.ProgId, extKey?.GetValue("") as string);
+        }
+    }
+
 }

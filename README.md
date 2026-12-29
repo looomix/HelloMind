@@ -94,12 +94,12 @@
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| Windows 10/11 x64 | `HelloMind-Setup-<version>-win-x64.exe` | 与 HelloMind 界面同源的全新安装/卸载向导（浅色纸感背景、靛蓝 → 紫 → 珊瑚品牌色）：可自选目录、开始菜单与桌面快捷方式，登记到系统「设置 → 应用」；可覆盖升级，并会自动迁移 0.1.0 / 0.1.1 旧版 MSI 安装 |
+| Windows 10/11 x64 | `HelloMind-Setup-<version>-win-x64.exe` | 与 HelloMind 界面同源的全新安装/卸载向导（浅色纸感背景、靛蓝 → 紫 → 珊瑚品牌色）：可自选目录、开始菜单与桌面快捷方式，登记到系统「设置 → 应用」；安装时自动将 `.hmm` / `.hmind` / `.xmind` / `.md` / `.markdown` / `.txt` / `.opml` / `.mm` / `.json` 设为 HelloMind 默认打开方式（`HKCU`，无需管理员权限），可覆盖升级，并会自动迁移 0.1.0 / 0.1.1 旧版 MSI 安装 |
 | Windows 10/11 x64 | `HelloMind-Windows-x64.zip` | 免安装绿色版，解压后运行 `HelloMind.exe` |
 | Android 8.0+（API 26+） | `HelloMind-android-release.apk` | 正式版 APK |
 | Android 8.0+（API 26+） | `HelloMind-android-debug.apk` | 调试版 APK |
 
-> 卸载时可在 Windows「设置 → 应用」或开始菜单中找到 HelloMind。默认只移除程序文件、快捷方式与卸载登记，保留 `%USERPROFILE%\.hellomind` 中的设置与恢复记录；如需彻底清理，可在卸载向导中勾选「同时删除设置与恢复记录」。
+> 卸载时可在 Windows「设置 → 应用」或开始菜单中找到 HelloMind。默认会移除程序文件、快捷方式、文件关联与卸载登记，保留 `%USERPROFILE%\.hellomind` 中的设置与恢复记录；如需彻底清理，可在卸载向导中勾选「同时删除设置与恢复记录」。
 
 也可以直接使用 GitHub Actions 的构建产物（每次推送 `main` 自动产出；推送 `v*` 标签自动发布 Release）。
 
