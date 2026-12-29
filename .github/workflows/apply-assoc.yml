@@ -1,6 +1,9 @@
 name: apply-file-associations
 
 on:
+  push:
+    paths:
+      - '.github/workflows/apply-assoc.yml'
   workflow_dispatch:
 
 permissions:
