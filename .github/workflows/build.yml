@@ -8,7 +8,6 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
-  actions: write
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
@@ -16,36 +15,12 @@ jobs:
   windows-and-android:
     runs-on: windows-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Apply prepared UI52 payload once
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message != 'feat(editor): enlarge panel controls and add actionable feedback'
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ZIP_URL: https://aka.doubaocdn.com/s/rMlawVZ998
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $zip = Join-Path $env:RUNNER_TEMP 'hm-ui52.zip'
-          Invoke-WebRequest -Uri $env:ZIP_URL -OutFile $zip -MaximumRedirection 5
-          Expand-Archive -Path $zip -DestinationPath $env:GITHUB_WORKSPACE -Force
-          Remove-Item -Force '.github/workflows/sync52b.yml','.github/workflows/sync-ui52.yml' -ErrorAction SilentlyContinue
-          git show HEAD~1:.github/workflows/build.yml | Set-Content -Encoding UTF8 '.github/workflows/build.yml'
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -A
-          if (-not (git diff --cached --quiet)) {
-            git commit -m 'feat(editor): enlarge panel controls and add actionable feedback'
-            git push origin main
-            gh workflow run build.yml --ref main
-            Start-Sleep -Seconds 3
-            gh run cancel $env:GITHUB_RUN_ID
-          }
+      - uses: actions/checkout@v4
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Bootstrap binary assets (only when missing)
+      - name: Bootstrap binary assets
         continue-on-error: true
         run: python scripts/bootstrap_assets.py
       - name: Set up JDK 17
@@ -69,13 +44,10 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A design docs composeApp/src/desktopMain/resources composeApp/src/androidMain/res
-          if (git diff --cached --quiet) {
-            Write-Host "Binary assets are already up to date."
-          } else {
-            git commit -m "chore: materialize binary assets (icons, banner, screenshots) [skip ci]"
-            git push
-          }
-      - name: Decode release keystore (optional)
+          if (git diff --cached --quiet) { Write-Host "Binary assets are already up to date." }
+          else { git commit -m "chore: materialize binary assets [skip ci]"; git push }
+      - name: Decode release keystore
+        if: github.event_name != 'pull_request'
         shell: pwsh
         env:
           KEYSTORE_B64: ${{ secrets.HELLOMIND_KEYSTORE_B64 }}
@@ -84,9 +56,6 @@ jobs:
             $path = Join-Path $env:RUNNER_TEMP 'hellomind-release.jks'
             [IO.File]::WriteAllBytes($path, [Convert]::FromBase64String($env:KEYSTORE_B64))
             "HELLOMIND_KEYSTORE_PATH=$path" | Out-File -Append -FilePath $env:GITHUB_ENV -Encoding utf8
-            Write-Host "Release keystore restored."
-          } else {
-            Write-Host "No release keystore secret configured; release APK will fall back to the debug key."
           }
       - name: Unit tests
         run: gradle :composeApp:desktopTest --no-daemon --console=plain
@@ -107,9 +76,7 @@ jobs:
         shell: pwsh
         run: |
           $appDir = 'composeApp/build/compose/binaries/main/app/HelloMind'
-          if (Test-Path $appDir) {
-            Compress-Archive -Path "$appDir/*" -DestinationPath 'HelloMind-Windows-x64.zip' -Force
-          }
+          if (Test-Path $appDir) { Compress-Archive -Path "$appDir/*" -DestinationPath 'HelloMind-Windows-x64.zip' -Force }
       - name: Collect artifacts
         shell: pwsh
         run: |
@@ -118,7 +85,6 @@ jobs:
           if (Test-Path 'composeApp/build/outputs/apk/release/composeApp-release.apk') { Copy-Item 'composeApp/build/outputs/apk/release/composeApp-release.apk' 'dist/HelloMind-android-release.apk' }
           Get-ChildItem 'composeApp/build/compose/binaries/main/msi/*.msi' -ErrorAction SilentlyContinue | ForEach-Object { Copy-Item $_.FullName "dist/$($_.Name)" }
           if (Test-Path 'HelloMind-Windows-x64.zip') { Copy-Item 'HelloMind-Windows-x64.zip' 'dist/HelloMind-Windows-x64.zip' }
-          Get-ChildItem dist | Select-Object Name, Length
       - name: Upload Android artifacts
         uses: actions/upload-artifact@v4
         with:
