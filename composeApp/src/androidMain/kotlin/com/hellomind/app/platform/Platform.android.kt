@@ -30,9 +30,6 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -126,6 +123,8 @@ actual object AppStorage {
         runCatching { File(AndroidContext.app.filesDir, "recovery.json.tmp").delete() }
     }
 
+    actual fun quarantineSnapshot() = quarantine(file)
+
     private val prefsFile: File get() = File(AndroidContext.app.filesDir, "prefs.json")
 
     actual fun readPrefs(): String? {
@@ -135,18 +134,32 @@ actual object AppStorage {
     }
 
     actual fun writePrefs(json: String) {
-        val f = prefsFile
-        val tmp = File(f.parentFile, "prefs.json.tmp")
-        tmp.writeText(json)
-        if (!tmp.renameTo(f)) {
-            runCatching { tmp.copyTo(f, overwrite = true) }
-            runCatching { tmp.delete() }
+        runCatching {
+            val f = prefsFile
+            val tmp = File(f.parentFile, "prefs.json.tmp")
+            tmp.writeText(json)
+            if (!tmp.renameTo(f)) {
+                runCatching { tmp.copyTo(f, overwrite = true) }
+                runCatching { tmp.delete() }
+            }
+        }
+    }
+
+    actual fun quarantinePrefs() = quarantine(prefsFile)
+
+    private fun quarantine(source: File) {
+        runCatching {
+            if (!source.isFile) return@runCatching
+            val target = File(source.parentFile, "${source.name}.corrupt.${nowMillis()}")
+            if (!source.renameTo(target)) source.copyTo(target, overwrite = true)
+            source.delete()
         }
     }
 }
 
 actual fun formatClock(millis: Long): String =
-    SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(millis))
+    runCatching { java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(millis)) }
+        .getOrDefault("")
 
 @Composable
 actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) {

@@ -54,9 +54,18 @@ class EditorState(
     var showTemplates by mutableStateOf(false)
     var showAbout by mutableStateOf(false)
 
+    private val rawPrefs: String? =
+        if (!persistEnabled) null else runCatching { AppStorage.readPrefs() }.getOrNull()
+
     private val storedPrefs: UiPrefs? =
-        if (!persistEnabled) null
-        else runCatching { AppStorage.readPrefs()?.let { UiPrefsCodec.decode(it) } }.getOrNull()
+        rawPrefs?.let { UiPrefsCodec.decode(it) }
+
+    init {
+        // A corrupt prefs file is preserved for diagnosis and replaced on the next successful write.
+        if (persistEnabled && !rawPrefs.isNullOrBlank() && storedPrefs == null) {
+            runCatching { AppStorage.quarantinePrefs() }
+        }
+    }
 
     var showOutline by mutableStateOf(storedPrefs?.showOutline ?: (platformName() != "Android"))
     var showInspector by mutableStateOf(storedPrefs?.showInspector ?: (platformName() != "Android"))
@@ -74,6 +83,8 @@ class EditorState(
     var savedAt by mutableStateOf<Long?>(null)
 
     var searchFocusToken by mutableStateOf(0)
+    var searchStepToken by mutableStateOf(0)
+    var searchStepForward by mutableStateOf(true)
     var zoomInToken by mutableStateOf(0)
     var zoomOutToken by mutableStateOf(0)
     var zoomResetToken by mutableStateOf(0)
@@ -83,6 +94,9 @@ class EditorState(
 
     var searchQuery by mutableStateOf("")
     var toast by mutableStateOf<String?>(null)
+    var toastActionLabel by mutableStateOf<String?>(null)
+    var toastAction by mutableStateOf<(() -> Unit)?>(null)
+    var toastDurationMs by mutableStateOf(2200L)
     var fitToken by mutableStateOf(0)
     var focusToken by mutableStateOf(0)
     var focusId by mutableStateOf<String?>(null)
@@ -114,7 +128,24 @@ class EditorState(
         selectedId = s.root.id
     }
 
-    fun toast(msg: String) { toast = msg }
+    fun toast(
+        msg: String,
+        actionLabel: String? = null,
+        durationMs: Long = if (actionLabel != null) 3800L else 2200L,
+        action: (() -> Unit)? = null
+    ) {
+        toast = msg
+        toastActionLabel = actionLabel
+        toastAction = if (actionLabel != null) action else null
+        toastDurationMs = durationMs
+    }
+
+    fun clearToast() {
+        toast = null
+        toastActionLabel = null
+        toastAction = null
+        toastDurationMs = 2200L
+    }
 
     fun onInputFocus(focused: Boolean) {
         inputFocusCount = (inputFocusCount + if (focused) 1 else -1).coerceAtLeast(0)
@@ -213,12 +244,32 @@ class EditorState(
         persistPrefs()
     }
 
+    /** The narrow-layout warning offers a one-click restore of the auto-collapsed inspector. */
+    fun restoreAutoClosedInspector() {
+        autoClosedInspector = false
+        showInspector = true
+        if (narrowWindow) showOutline = false
+        persistPrefs()
+    }
+
+    /** Esc leaves focus mode when no text field or search box is consuming the key. */
+    fun exitFocusModeIfActive(): Boolean {
+        if (focusModeRestore == null) return false
+        toggleFocusMode()
+        return true
+    }
+
     fun noteExported(ext: String) {
         lastExportExt = ext
         persistPrefs()
     }
 
     fun requestSearchFocus() { searchFocusToken++ }
+
+    fun requestSearchStep(forward: Boolean) {
+        searchStepForward = forward
+        searchStepToken++
+    }
 
     fun requestFocusSelected() {
         if (selectedId != null) focusSelectedToken++
@@ -272,6 +323,15 @@ class EditorState(
         if (undoStack.size > MAX_HISTORY) undoStack.removeAt(0)
         doc = redoStack.removeAt(redoStack.lastIndex)
         afterHistory()
+    }
+
+    /** Toast actions must not undo a newer edit after the user continued working. */
+    fun undoIfLatest(preActionDoc: MindMapDoc) {
+        if (undoStack.lastOrNull() === preActionDoc || undoStack.lastOrNull() == preActionDoc) {
+            undo()
+        } else {
+            toast("后续已有新操作，请使用 Ctrl+Z 逐步撤销")
+        }
     }
 
     private fun afterHistory() {
@@ -477,11 +537,16 @@ class EditorState(
         val parentId = sheet.root.findParentOf(id)?.id
         val (newRoot, removed) = sheet.root.removeById(id)
         if (removed == null) return
+        val beforeDoc = doc
         edit { s -> s.copy(root = newRoot).pruneDanglingRelations() }
         selectedId = parentId ?: newRoot.id
         editingId = null
         val deleted = removed.countAll()
-        toast(if (deleted > 1) "已删除 $deleted 个主题（含子树），可撤销" else "已删除主题，可撤销")
+        toast(
+            if (deleted > 1) "已删除 $deleted 个主题（含子树）" else "已删除主题",
+            actionLabel = "撤销",
+            action = { undoIfLatest(beforeDoc) }
+        )
     }
 
     fun toggleCollapse(id: String? = selectedId) {
@@ -534,15 +599,31 @@ class EditorState(
     }
 
     fun addLabel(text: String) {
+        val id = selectedId ?: return
         val lb = text.trim()
         if (lb.isEmpty()) return
-        val cur = selected ?: return
+        val cur = sheet.root.findById(id) ?: return
         if (lb in cur.labels) { toast("标签已存在"); return }
-        updateSelected { t -> if (lb in t.labels) t else t.copy(labels = t.labels + lb) }
+        addLabelTo(id, lb)
+    }
+
+    private fun addLabelTo(id: String, label: String) {
+        val lb = label.trim()
+        if (lb.isEmpty()) return
+        val cur = sheet.root.findById(id) ?: return
+        if (lb in cur.labels) return
+        editTree { root ->
+            root.updateById(id) { t ->
+                if (lb in t.labels) t else t.copy(labels = t.labels + lb)
+            }
+        }
     }
 
     fun removeLabel(label: String) {
+        if (selectedId == null) return
+        val beforeDoc = doc
         updateSelected { t -> t.copy(labels = t.labels - label) }
+        toast("已移除标签“$label”", actionLabel = "撤销") { undoIfLatest(beforeDoc) }
     }
 
     fun toggleTask() {

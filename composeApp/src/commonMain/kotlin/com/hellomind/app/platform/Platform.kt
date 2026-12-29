@@ -24,8 +24,10 @@ expect object AppStorage {
     fun readSnapshot(): String?
     fun writeSnapshot(json: String)
     fun clearSnapshot()
+    fun quarantineSnapshot()
     fun readPrefs(): String?
     fun writePrefs(json: String)
+    fun quarantinePrefs()
 }
 
 /** Format an epoch-millis timestamp as local wall-clock "HH:mm" (for the saved-status pill). */

@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,6 +45,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -55,24 +58,49 @@ import com.hellomind.app.model.flattenVisible
 import com.hellomind.app.model.indexOfChild
 import com.hellomind.app.model.toColor
 import com.hellomind.app.model.toHexColor
+import com.hellomind.app.platform.openUrl
+import com.hellomind.app.platform.platformName
 import com.hellomind.app.state.EditorState
 
 private fun Topic.hasExpandedBranch(): Boolean =
     (!collapsed && children.isNotEmpty()) || children.any { it.hasExpandedBranch() }
 
-/** Slim text button used in dense panel headers so narrow panel widths never overflow. */
+/** Compact but visibly bordered header button; touch builds use a larger minimum hit target. */
 @Composable
-private fun MiniButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun MiniButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val touch = platformName() == "Android"
+    val fg = when {
+        !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.32f)
+        hovered -> Brand.Indigo
+        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f)
+    }
     Box(
         modifier
-            .clip(RoundedCornerShape(8.dp))
-            .clickable { onClick() }
-            .padding(horizontal = 7.dp, vertical = 6.dp),
+            .then(if (touch) Modifier.heightIn(min = 40.dp) else Modifier.heightIn(min = 32.dp))
+            .clip(RoundedCornerShape(9.dp))
+            .background(
+                when {
+                    !enabled -> Color.Transparent
+                    hovered -> MaterialTheme.colorScheme.primaryContainer
+                    else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f)
+                }
+            )
+            .border(
+                1.dp,
+                if (enabled && hovered) Brand.Indigo.copy(alpha = 0.55f)
+                else MaterialTheme.colorScheme.outline.copy(alpha = 0.72f),
+                RoundedCornerShape(9.dp)
+            )
+            .hoverable(interaction, enabled = enabled)
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 10.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
-            label, fontSize = 12.sp, fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f), maxLines = 1
+            label, fontSize = if (label.length <= 2) 15.sp else 12.sp, fontWeight = FontWeight.SemiBold,
+            color = fg, maxLines = 1
         )
     }
 }
@@ -115,20 +143,31 @@ fun OutlinePanel(
                 "大纲视图", fontSize = 13.sp, fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f)
             )
-            Text("${rows.size} 个主题", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (canCollapseAll) {
-                HSpace(4.dp)
-                HoverTip(if (anyExpanded) "一键折叠所有分支（可撤销）" else "一键展开所有分支（可撤销）") {
-                    MiniButton(if (anyExpanded) "全折" else "全展", onClick = { state.setAllCollapsed(anyExpanded) })
+            Text("${rows.size} 个", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            HSpace(4.dp)
+            HoverTip(
+                when {
+                    !canCollapseAll -> "当前没有可折叠的子分支"
+                    anyExpanded -> "一键折叠所有分支（可撤销）"
+                    else -> "一键展开所有分支（可撤销）"
                 }
+            ) {
+                MiniButton(
+                    if (anyExpanded) "全折" else "全展",
+                    onClick = { state.setAllCollapsed(anyExpanded) },
+                    enabled = canCollapseAll
+                )
             }
             if (onClose != null) {
-                HSpace(2.dp)
-                MiniButton("关闭", onClick = onClose)
+                HSpace(4.dp)
+                HoverTip("关闭大纲面板") {
+                    MiniButton("✕", onClick = onClose)
+                }
             }
             if (onCollapse != null) {
+                HSpace(4.dp)
                 HoverTip("收起大纲视图（Alt+1）") {
-                    MiniButton("‹", onClick = onCollapse, modifier = Modifier.padding(start = 1.dp))
+                    MiniButton("‹", onClick = onCollapse)
                 }
             }
         }
@@ -137,6 +176,22 @@ fun OutlinePanel(
             modifier = Modifier.fillMaxWidth().weight(1f),
             contentPadding = PaddingValues(bottom = 16.dp)
         ) {
+            if (state.sheet.root.children.isEmpty()) {
+                item {
+                    Box(
+                        Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 28.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            "还没有子主题\n按 Tab 或点击画布下方“＋ 子主题”开始",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            lineHeight = 19.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
             items(rows, key = { it.first.id }) { pair ->
                 val (topic, depth) = pair
                 val selected = topic.id == state.selectedId
@@ -159,7 +214,7 @@ fun OutlinePanel(
                         SoftTextField(
                             value = editingDraft,
                             onValueChange = { editingDraft = it },
-                            placeholder = "主题文字",
+                            placeholder = "Enter 完成 / Esc 取消",
                             requestFocusOnAppear = true,
                             selectAllOnFocus = true,
                             onEnter = {
@@ -206,26 +261,34 @@ fun OutlinePanel(
                                     }
                                 )
                             }
-                            .padding(vertical = 8.dp, horizontal = 6.dp),
+                            .padding(vertical = 7.dp, horizontal = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Box(
+                            Modifier.width(3.dp).height(22.dp).clip(CircleShape)
+                                .background(if (selected) Brand.Indigo else Color.Transparent)
+                        )
+                        HSpace(4.dp)
                         if (topic.children.isNotEmpty()) {
-                            Box(
-                                Modifier
-                                    .width(20.dp)
-                                    .clip(CircleShape)
-                                    .clickable { state.toggleCollapse(topic.id) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    if (topic.collapsed) "▶" else "▼",
-                                    fontSize = 10.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            val touch = platformName() == "Android"
+                            HoverTip(if (topic.collapsed) "展开分支" else "折叠分支") {
+                                Box(
+                                    Modifier
+                                        .size(if (touch) 40.dp else 30.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { state.toggleCollapse(topic.id) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        if (topic.collapsed) "▶" else "▼",
+                                        fontSize = if (touch) 12.sp else 10.sp,
+                                        color = if (selected) Brand.Indigo else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                             HSpace(2.dp)
                         } else {
-                            Spacer(Modifier.width(22.dp))
+                            Spacer(Modifier.width(32.dp))
                         }
                         HoverTip(
                             topic.title.ifBlank { "未命名" },
@@ -263,10 +326,15 @@ private fun PanelHeader(
             title, fontSize = 13.sp, fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f)
         )
-        if (onClose != null) MiniButton("关闭", onClick = onClose)
+        if (onClose != null) {
+            HoverTip("关闭面板") {
+                MiniButton("✕", onClick = onClose)
+            }
+        }
         if (onCollapse != null) {
+            HSpace(4.dp)
             HoverTip(collapseTip) {
-                MiniButton("›", onClick = onCollapse, modifier = Modifier.padding(start = 1.dp))
+                MiniButton("›", onClick = onCollapse)
             }
         }
     }
@@ -324,9 +392,10 @@ fun InspectorPanel(
     var structureOpen by remember { mutableStateOf(false) }
     var themeOpen by remember { mutableStateOf(false) }
 
-    // Selecting another topic should bring the editor fields back into view.
+    // Selecting another topic should bring the editor fields back into view, but never yank the
+    // panel while the user is typing in a note / link field.
     LaunchedEffect(state.selectedId) {
-        runCatching { scroll.animateScrollTo(0) }
+        if (state.inputFocusCount == 0) runCatching { scroll.animateScrollTo(0) }
     }
 
     Column(
@@ -340,10 +409,20 @@ fun InspectorPanel(
         // ---------------- selected node first (the most frequent reason to open this panel) ----------------
         SectionLabel("所选主题")
         if (sel == null) {
-            Text(
-                "点击画布中的任意主题，即可在这里编辑它的文字、颜色、标记、标签、备注和任务。",
-                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 18.sp
-            )
+            Column(
+                Modifier.fillMaxWidth().padding(top = 18.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f))
+                    .padding(18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("未选择主题", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                VSpace(8.dp)
+                Text(
+                    "点击画布或大纲中的主题后，可在这里编辑文字、颜色、标记、标签、备注、链接和任务。",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 19.sp
+                )
+            }
         } else {
             val depth = state.depthOf(sel.id)
             val curSize = sel.style?.fontSize ?: when (depth) { 0 -> 22; 1 -> 17; else -> 15 }
@@ -417,17 +496,19 @@ fun InspectorPanel(
                             val interaction = remember(lb) { MutableInteractionSource() }
                             val hovered by interaction.collectIsHoveredAsState()
                             val fg = if (hovered) MaterialTheme.colorScheme.error else Brand.Indigo
-                            Box(
-                                Modifier.clip(RoundedCornerShape(9.dp))
-                                    .background(fg.copy(alpha = if (hovered) 0.18f else 0.12f))
-                                    .hoverable(interaction)
-                                    .clickable { state.removeLabel(lb) }
-                                    .padding(horizontal = 10.dp, vertical = 8.dp)
-                            ) {
-                                Text(
-                                    if (hovered) "删除 $lb ×" else "$lb  ×",
-                                    fontSize = 11.sp, color = fg, fontWeight = FontWeight.SemiBold, maxLines = 1
-                                )
+                            HoverTip("删除标签“$lb”（删除后可在提示条撤销）") {
+                                Box(
+                                    Modifier.clip(RoundedCornerShape(9.dp))
+                                        .background(fg.copy(alpha = if (hovered) 0.18f else 0.12f))
+                                        .hoverable(interaction)
+                                        .clickable { state.removeLabel(lb) }
+                                        .padding(horizontal = 10.dp, vertical = 9.dp)
+                                ) {
+                                    Text(
+                                        if (hovered) "删除 $lb ×" else "$lb  ×",
+                                        fontSize = 11.sp, color = fg, fontWeight = FontWeight.SemiBold, maxLines = 1
+                                    )
+                                }
                             }
                         }
                     }
@@ -453,13 +534,25 @@ fun InspectorPanel(
 
             Text("超链接", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             VSpace(4.dp)
-            SoftTextField(
-                value = sel.hyperlink,
-                onValueChange = { v -> state.updateSelected("link") { it.copy(hyperlink = v) } },
-                placeholder = "https://example.com",
-                modifier = Modifier.fillMaxWidth(),
-                onFocusLost = { state.breakCoalesce() }
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SoftTextField(
+                    value = sel.hyperlink,
+                    onValueChange = { v -> state.updateSelected("link") { it.copy(hyperlink = v) } },
+                    placeholder = "https://example.com",
+                    modifier = Modifier.weight(1f),
+                    onFocusLost = { state.breakCoalesce() }
+                )
+                HSpace(6.dp)
+                ToolButton(
+                    "打开",
+                    enabled = sel.hyperlink.isNotBlank(),
+                    onClick = {
+                        val raw = sel.hyperlink.trim()
+                        val url = if (raw.contains("://")) raw else "https://$raw"
+                        if (!openUrl(url)) state.toast("无法打开链接，请检查地址或系统浏览器")
+                    }
+                )
+            }
             VSpace(8.dp)
 
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -471,12 +564,20 @@ fun InspectorPanel(
                 )
             }
             sel.task?.let { task ->
-                Slider(
-                    value = task.progress / 100f,
-                    onValueChange = { v -> state.setTaskProgress((v * 100).toInt()) },
-                    valueRange = 0f..1f,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    HoverTip("减少 10%") {
+                        ToolButton("−", onClick = { state.setTaskProgress(task.progress - 10) })
+                    }
+                    Slider(
+                        value = task.progress / 100f,
+                        onValueChange = { v -> state.setTaskProgress((v * 100).toInt()) },
+                        valueRange = 0f..1f,
+                        modifier = Modifier.weight(1f)
+                    )
+                    HoverTip("增加 10%") {
+                        ToolButton("＋", onClick = { state.setTaskProgress(task.progress + 10) })
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("无", "低", "中", "高").forEachIndexed { i, label ->
                         SelectChip(label, selected = task.priority == i, onClick = { state.setTaskPriority(i) }, modifier = Modifier.weight(1f))
@@ -496,10 +597,24 @@ fun InspectorPanel(
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                HoverTip(if (canUp) "上移主题" else "已在最前", Modifier.weight(1f)) {
+                HoverTip(
+                    when {
+                        parent == null -> "中心主题不能移动"
+                        canUp -> "上移主题"
+                        else -> "已经是第一项"
+                    },
+                    Modifier.weight(1f)
+                ) {
                     ToolButton("↑", onClick = { state.moveSelected(-1) }, enabled = canUp, modifier = Modifier.fillMaxWidth())
                 }
-                HoverTip(if (canDown) "下移主题" else "已在最后", Modifier.weight(1f)) {
+                HoverTip(
+                    when {
+                        parent == null -> "中心主题不能移动"
+                        canDown -> "下移主题"
+                        else -> "已经是最后一项"
+                    },
+                    Modifier.weight(1f)
+                ) {
                     ToolButton("↓", onClick = { state.moveSelected(1) }, enabled = canDown, modifier = Modifier.fillMaxWidth())
                 }
                 if (sel.children.isNotEmpty()) {
@@ -609,19 +724,21 @@ private fun SwatchRow(
         colors.forEach { c ->
             val active = current != null && (current and 0xFFFFFFL) == (c and 0xFFFFFFL)
             // 36dp touch target around a 24dp visual swatch.
-            Box(
-                Modifier.size(36.dp).clip(CircleShape).clickable { onPick(c) },
-                contentAlignment = Alignment.Center
-            ) {
+            HoverTip(if (active) "当前颜色" else "选择颜色") {
                 Box(
-                    Modifier.size(24.dp).clip(CircleShape)
-                        .background(c.toColor())
-                        .border(
-                            if (active) 3.5.dp else 1.dp,
-                            if (active) Brand.Indigo else MaterialTheme.colorScheme.outline,
-                            CircleShape
-                        )
-                )
+                    Modifier.size(36.dp).clip(CircleShape).clickable { onPick(c) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        Modifier.size(24.dp).clip(CircleShape)
+                            .background(c.toColor())
+                            .border(
+                                if (active) 3.5.dp else 1.dp,
+                                if (active) Brand.Indigo else MaterialTheme.colorScheme.outline,
+                                CircleShape
+                            )
+                    )
+                }
             }
         }
         if (allowDefault) {

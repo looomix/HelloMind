@@ -2,8 +2,6 @@ package com.hellomind.app.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.VectorConverter
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -12,6 +10,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -45,6 +44,8 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -54,12 +55,13 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.isCtrlPressed as pointerCtrlPressed
 import androidx.compose.ui.input.pointer.isMetaPressed as pointerMetaPressed
-import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.isShiftPressed as pointerShiftPressed
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -80,6 +82,7 @@ import com.hellomind.app.model.findById
 import com.hellomind.app.model.findParentOf
 import com.hellomind.app.model.indexOfChild
 import com.hellomind.app.model.toColor
+import com.hellomind.app.platform.nowMillis
 import com.hellomind.app.render.DrawOptions
 import com.hellomind.app.render.Renderer
 import com.hellomind.app.render.drawMindMap
@@ -93,6 +96,8 @@ class ViewportState {
     var scale by mutableStateOf(1f)
     var offset by mutableStateOf(Offset.Zero)
 }
+
+private const val IDLE_AFTER_MILLIS = 2200L
 
 @Composable
 fun MindMapCanvas(
@@ -108,17 +113,12 @@ fun MindMapCanvas(
     val layoutState = rememberUpdatedState(layout)
     val themeState = rememberUpdatedState(theme)
     var initialFitDone by remember { mutableStateOf(false) }
+
+    val activity = remember { longArrayOf(nowMillis()) }
     var pressing by remember { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<String?>(null) }
     var menuPos by remember { mutableStateOf(Offset.Zero) }
-    var activityTick by remember { mutableStateOf(0) }
-    val panAnim = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
 
-    LaunchedEffect(activityTick) {
-        state.canvasIdle = false
-        delay(2200)
-        state.canvasIdle = true
-    }
     DisposableEffect(Unit) {
         onDispose { state.canvasIdle = false }
     }
@@ -149,54 +149,70 @@ fun MindMapCanvas(
         vp.offset = Offset(sz.width / 2f - b.cx, sz.height / 2f - b.cy)
     }
 
-    suspend fun smoothPanTo(target: Offset) {
-        panAnim.snapTo(vp.offset)
-        panAnim.animateTo(target, animationSpec = tween(170, easing = FastOutSlowInEasing)) {
-            vp.offset = value
+    suspend fun panTo(target: Offset) {
+        val start = vp.offset
+        if ((target - start).getDistanceSquared() < 1f) {
+            vp.offset = target
+            return
         }
-    }
-
-    suspend fun centerOn(node: MapNode, minScale: Float) {
-        val sz = canvasSize
-        if (sz.width <= 0 || sz.height <= 0) return
-        if (vp.scale < minScale) {
-            zoomBy(minScale / vp.scale, Offset(sz.width / 2f, sz.height / 2f))
+        val t = Animatable(0f)
+        t.animateTo(1f, animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing)) {
+            vp.offset = Offset(
+                start.x + (target.x - start.x) * value,
+                start.y + (target.y - start.y) * value
+            )
         }
-        val target = Offset(
-            sz.width / 2f - (node.x + node.w / 2f) * vp.scale,
-            sz.height / 2f - (node.y + node.h / 2f) * vp.scale
-        )
-        smoothPanTo(target)
+        vp.offset = target
     }
 
     // Only explicit "fit" requests re-fit the viewport — window resizes / the soft keyboard
     // must not move the canvas out from under the user.
     LaunchedEffect(state.fitToken) { fit() }
 
-    // Search / outline jump: at least 80% zoom and a short eased pan so the target stays trackable.
+    // Search jump / outline focus: glide to the node, and don't zoom out below a readable 80%.
     LaunchedEffect(state.focusToken) {
-        if (state.focusToken == 0) return@LaunchedEffect
         val id = state.focusId ?: return@LaunchedEffect
         val n = layoutState.value.node(id) ?: return@LaunchedEffect
-        centerOn(n, 0.8f)
+        val sz = canvasSize
+        if (sz.width <= 0 || sz.height <= 0) return@LaunchedEffect
+        val ns = vp.scale.coerceAtLeast(0.8f)
+        vp.scale = ns
+        panTo(Offset(sz.width / 2f - (n.x + n.w / 2f) * ns, sz.height / 2f - (n.y + n.h / 2f) * ns))
     }
 
-    // Keyboard zoom requests (Ctrl+= / Ctrl+- / Ctrl+0).
-    LaunchedEffect(state.zoomInToken) {
-        if (state.zoomInToken > 0) zoomBy(1.15f, Offset(canvasSize.width / 2f, canvasSize.height / 2f))
-    }
-    LaunchedEffect(state.zoomOutToken) {
-        if (state.zoomOutToken > 0) zoomBy(1f / 1.15f, Offset(canvasSize.width / 2f, canvasSize.height / 2f))
-    }
-    LaunchedEffect(state.zoomResetToken) {
-        if (state.zoomResetToken > 0) zoomTo100()
-    }
-    // F: bring the selected node into the middle at 100% (never zooming out below 1.0).
+    // F: centre the selected node, zooming in to at least 100% for reading/editing.
     LaunchedEffect(state.focusSelectedToken) {
         if (state.focusSelectedToken == 0) return@LaunchedEffect
         val id = state.selectedId ?: return@LaunchedEffect
         val n = layoutState.value.node(id) ?: return@LaunchedEffect
-        centerOn(n, 1f)
+        val sz = canvasSize
+        if (sz.width <= 0 || sz.height <= 0) return@LaunchedEffect
+        val ns = vp.scale.coerceAtLeast(1f)
+        vp.scale = ns
+        panTo(Offset(sz.width / 2f - (n.x + n.w / 2f) * ns, sz.height / 2f - (n.y + n.h / 2f) * ns))
+    }
+
+    LaunchedEffect(state.zoomInToken) {
+        if (state.zoomInToken > 0 && canvasSize.width > 0 && canvasSize.height > 0) {
+            zoomBy(1.18f, Offset(canvasSize.width / 2f, canvasSize.height / 2f))
+        }
+    }
+    LaunchedEffect(state.zoomOutToken) {
+        if (state.zoomOutToken > 0 && canvasSize.width > 0 && canvasSize.height > 0) {
+            zoomBy(0.85f, Offset(canvasSize.width / 2f, canvasSize.height / 2f))
+        }
+    }
+    LaunchedEffect(state.zoomResetToken) {
+        if (state.zoomResetToken > 0) zoomTo100()
+    }
+
+    // Floating controls fade to a quiet ghost after a pause in pointer activity.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(250)
+            val idleNow = nowMillis() - activity[0] > IDLE_AFTER_MILLIS
+            if (state.canvasIdle != idleNow) state.canvasIdle = idleNow
+        }
     }
 
     val editNode = state.editingId?.let { layout.node(it) }
@@ -211,64 +227,25 @@ fun MindMapCanvas(
     Box(
         modifier
             .clipToBounds()
-            .pointerHoverIcon(if (pressing) PointerIcon.Hand else PointerIcon.Default)
             .onSizeChanged { sz ->
                 val old = canvasSize
-                // Panels animate open/closed: keep the map's visual centre steady by compensating
-                // half of the width delta instead of letting it slide under the side panel.
-                if (old.width > 0 && sz.width != old.width) {
-                    vp.offset = vp.offset + Offset((sz.width - old.width) / 2f, 0f)
-                }
                 canvasSize = sz
                 // First time the canvas gets a real size: frame the whole map.
                 if (!initialFitDone && sz.width > 0 && sz.height > 0) {
                     initialFitDone = true
                     fit(sz)
+                } else if (initialFitDone && old.width > 0 && sz.width != old.width) {
+                    // Side panels slide in/out: compensate half of the width delta so the canvas
+                    // centre stays where the user was looking instead of jumping sideways.
+                    vp.offset = Offset(vp.offset.x + (sz.width - old.width) / 2f, vp.offset.y)
                 }
             }
-            .pointerInput(Unit) {
-                // Initial pass: track pointer activity (floating chrome fade), pressed hand cursor,
-                // and right-click context menu before child/gesture detectors see the event.
-                awaitPointerEventScope {
-                    while (true) {
-                        val e = awaitPointerEvent(PointerEventPass.Initial)
-                        if (e.type == PointerEventType.Press || e.type == PointerEventType.Release ||
-                            e.type == PointerEventType.Move || e.type == PointerEventType.Scroll
-                        ) {
-                            activityTick++
-                            state.canvasIdle = false
-                        }
-                        when (e.type) {
-                            PointerEventType.Press -> {
-                                pressing = true
-                                if (e.buttons.isSecondaryPressed) {
-                                    val pos = e.changes.firstOrNull()?.position
-                                    if (pos != null) {
-                                        val w = (pos - vp.offset) / vp.scale
-                                        val hit = layoutState.value.hitTest(w.x, w.y)
-                                        if (hit != null) {
-                                            state.select(hit.id)
-                                            menuFor = hit.id
-                                            menuPos = pos
-                                            e.changes.forEach { it.consume() }
-                                        } else {
-                                            menuFor = null
-                                        }
-                                    }
-                                }
-                            }
-                            PointerEventType.Release -> pressing = false
-                            PointerEventType.Exit -> pressing = false
-                            else -> {}
-                        }
-                    }
-                }
-            }
+            .pointerHoverIcon(PointerIcon.Hand)
             .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = { pos ->
-                        menuFor = null
                         if (state.editingId != null) state.commitEdit()
+                        menuFor = null
                         val w = (pos - vp.offset) / vp.scale
                         val hit = layoutState.value.hitTest(w.x, w.y)
                         if (hit != null) state.select(hit.id) else state.select(null)
@@ -279,7 +256,7 @@ fun MindMapCanvas(
                         if (hit != null) {
                             state.startEdit(hit.id)
                         } else {
-                            // Double-clicking empty canvas commits any edit and clears the selection.
+                            // Double-clicking empty canvas ends any edit and clears the selection.
                             if (state.editingId != null) state.commitEdit()
                             state.select(null)
                         }
@@ -302,28 +279,63 @@ fun MindMapCanvas(
                         if (e.type == PointerEventType.Scroll) {
                             val ch = e.changes.firstOrNull() ?: continue
                             val mods = e.keyboardModifiers
-                            val delta = ch.scrollDelta
                             if (mods.pointerCtrlPressed || mods.pointerMetaPressed) {
-                                val dy = delta.y
+                                // Ctrl/Cmd + wheel (or trackpad pinch): zoom around the pointer.
+                                val dy = ch.scrollDelta.y.coerceIn(-6f, 6f)
                                 if (dy != 0f) {
                                     // Scale proportional to the scroll amount so high-precision wheels
                                     // and trackpads zoom smoothly instead of jumping several steps per tick.
-                                    val factor = 1.14f.pow(-dy.coerceIn(-6f, 6f))
+                                    val factor = 1.14f.pow(-dy)
                                     if (factor > 1.001f || factor < 0.999f) {
                                         zoomBy(factor, ch.position)
                                         ch.consume()
                                     }
                                 }
-                            } else if (mods.pointerShiftPressed) {
-                                val dx = if (delta.x != 0f) delta.x else delta.y
-                                if (dx != 0f) {
-                                    vp.offset = vp.offset - Offset(dx * 64f, 0f)
+                            } else {
+                                // Plain wheel pans vertically; Shift + wheel pans horizontally.
+                                val sy = ch.scrollDelta.y
+                                val sx = ch.scrollDelta.x
+                                val panY = if (mods.pointerShiftPressed) 0f else sy
+                                val panX = if (mods.pointerShiftPressed) sy else sx
+                                if (panX != 0f || panY != 0f) {
+                                    vp.offset = Offset(vp.offset.x - panX * 64f, vp.offset.y - panY * 64f)
                                     ch.consume()
                                 }
-                            } else if (delta.x != 0f || delta.y != 0f) {
-                                vp.offset = vp.offset - delta * 64f
-                                ch.consume()
                             }
+                        }
+                    }
+                }
+            }
+            .pointerInput(Unit) {
+                // Initial pass: track activity for idle fading, the hand cursor while dragging, and
+                // open the node context menu on right-click without letting the gesture detectors
+                // also treat it as a tap / pan.
+                awaitPointerEventScope {
+                    while (true) {
+                        val e = awaitPointerEvent(PointerEventPass.Initial)
+                        activity[0] = nowMillis()
+                        if (state.canvasIdle) state.canvasIdle = false
+                        when (e.type) {
+                            PointerEventType.Press -> {
+                                pressing = true
+                                if (e.buttons.isSecondaryPressed) {
+                                    val ch = e.changes.firstOrNull()
+                                    if (ch != null) {
+                                        val w = (ch.position - vp.offset) / vp.scale
+                                        val hit = layoutState.value.hitTest(w.x, w.y)
+                                        if (hit != null) {
+                                            state.select(hit.id)
+                                            menuFor = hit.id
+                                            menuPos = ch.position
+                                        } else {
+                                            menuFor = null
+                                        }
+                                        ch.consume()
+                                    }
+                                }
+                            }
+                            PointerEventType.Release, PointerEventType.Exit -> pressing = false
+                            else -> {}
                         }
                     }
                 }
@@ -355,56 +367,6 @@ fun MindMapCanvas(
             TopicEditor(editNode, theme, vp, state)
         }
 
-        // Right-click context menu anchored at the click position.
-        val ctxId = menuFor
-        if (ctxId != null) {
-            val topic = state.sheet.root.findById(ctxId)
-            if (topic != null) {
-                val parent = state.sheet.root.findParentOf(ctxId)
-                val idx = parent?.indexOfChild(ctxId) ?: -1
-                val canUp = parent != null && idx > 0
-                val canDown = parent != null && idx >= 0 && idx < parent.children.size - 1
-                val isRoot = ctxId == state.sheet.root.id
-                Box(
-                    Modifier
-                        .offset { IntOffset(menuPos.x.roundToInt(), menuPos.y.roundToInt()) }
-                        .size(1.dp)
-                ) {
-                    DropdownMenu(expanded = true, onDismissRequest = { menuFor = null }) {
-                        DropdownMenuItem(text = { Text("添加子主题", fontSize = 13.sp) }, onClick = {
-                            menuFor = null; state.select(ctxId); state.addChild()
-                        })
-                        DropdownMenuItem(text = { Text("添加同级主题", fontSize = 13.sp) }, onClick = {
-                            menuFor = null; state.select(ctxId); state.addSibling()
-                        })
-                        DropdownMenuItem(text = { Text("重命名", fontSize = 13.sp) }, onClick = {
-                            menuFor = null; state.select(ctxId); state.startEdit(ctxId)
-                        })
-                        if (topic.children.isNotEmpty()) {
-                            DropdownMenuItem(text = { Text(if (topic.collapsed) "展开分支" else "折叠分支", fontSize = 13.sp) }, onClick = {
-                                menuFor = null; state.select(ctxId); state.toggleCollapse()
-                            })
-                        }
-                        DropdownMenuItem(
-                            text = { Text("上移", fontSize = 13.sp, color = if (canUp) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)) },
-                            enabled = canUp,
-                            onClick = { menuFor = null; state.select(ctxId); state.moveSelected(-1) }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("下移", fontSize = 13.sp, color = if (canDown) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)) },
-                            enabled = canDown,
-                            onClick = { menuFor = null; state.select(ctxId); state.moveSelected(1) }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("删除", fontSize = 13.sp, color = if (isRoot) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f) else MaterialTheme.colorScheme.error) },
-                            enabled = !isRoot,
-                            onClick = { menuFor = null; state.select(ctxId); state.deleteSelected() }
-                        )
-                    }
-                }
-            }
-        }
-
         if (mapOutOfView) {
             Row(
                 Modifier.align(Alignment.TopCenter).padding(14.dp)
@@ -418,35 +380,108 @@ fun MindMapCanvas(
             }
         }
 
-        // Zoom controls fade while idle so they never permanently cover map nodes.
-        val zoomAlpha by animateFloatAsState(
-            targetValue = if (state.canvasIdle) 0.32f else 1f,
+        // Zoom controls fade with pointer inactivity but stay fully visible while the map is lost.
+        val zoomAlpha by androidx.compose.animation.core.animateFloatAsState(
+            targetValue = if (state.canvasIdle && !mapOutOfView) 0.62f else 1f,
             animationSpec = tween(320), label = "zoomAlpha"
         )
+        val canZoomOut = vp.scale > 0.121f
+        val canZoomIn = vp.scale < 3.99f
         Row(
             Modifier.align(Alignment.BottomEnd).padding(14.dp)
                 .graphicsLayer { alpha = zoomAlpha }
                 .clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f))
-                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.96f))
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.75f), RoundedCornerShape(14.dp))
                 .padding(horizontal = 4.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ToolButton("−", onClick = {
-                zoomBy(0.85f, Offset(canvasSize.width / 2f, canvasSize.height / 2f))
-            })
+            HoverTip(if (canZoomOut) "缩小（Ctrl+-）" else "已到最小缩放") {
+                ToolButton("−", enabled = canZoomOut, onClick = {
+                    zoomBy(0.85f, Offset(canvasSize.width / 2f, canvasSize.height / 2f))
+                })
+            }
             // The percentage doubles as a reset-to-100% button so the zoom readout never duplicates a label.
-            ToolButton(
-                "${(vp.scale * 100).toInt()}%",
-                onClick = { zoomTo100() },
-                modifier = Modifier.width(56.dp)
-            )
-            ToolButton("＋", onClick = {
-                zoomBy(1.18f, Offset(canvasSize.width / 2f, canvasSize.height / 2f))
-            })
-            ToolButton("适应画布", onClick = { fit() })
+            HoverTip("点击恢复 100%（Ctrl+0）") {
+                ToolButton(
+                    "${(vp.scale * 100).toInt()}%",
+                    onClick = { zoomTo100() },
+                    modifier = Modifier.width(56.dp)
+                )
+            }
+            HoverTip(if (canZoomIn) "放大（Ctrl+=）" else "已到最大缩放") {
+                ToolButton("＋", enabled = canZoomIn, onClick = {
+                    zoomBy(1.18f, Offset(canvasSize.width / 2f, canvasSize.height / 2f))
+                })
+            }
+            HoverTip("适应画布（Ctrl+1）") {
+                ToolButton("适应", onClick = { fit() })
+            }
+        }
+
+        // Right-click context menu anchored at the pointer position.
+        val menuId = menuFor
+        if (menuId != null) {
+            val topic = state.sheet.root.findById(menuId)
+            val parent = state.sheet.root.findParentOf(menuId)
+            val idx = parent?.indexOfChild(menuId) ?: -1
+            val canUp = parent != null && idx > 0
+            val canDown = parent != null && idx >= 0 && parent.children.size > idx + 1
+            val density = LocalDensity.current.density
+            val estimatedMenuW = 220f * density
+            val estimatedMenuH = 300f * density
+            val clampedX = menuPos.x.coerceIn(8f, (canvasSize.width - estimatedMenuW - 8f).coerceAtLeast(8f))
+            val clampedY = menuPos.y.coerceIn(8f, (canvasSize.height - estimatedMenuH - 8f).coerceAtLeast(8f))
+            Box(
+                Modifier
+                    .offset { IntOffset(clampedX.roundToInt(), clampedY.roundToInt()) }
+                    .size(1.dp)
+            ) {
+                DropdownMenu(expanded = true, onDismissRequest = { menuFor = null }) {
+                    CtxItem("添加子主题", "Tab") { menuFor = null; state.select(menuId); state.addChild() }
+                    CtxItem("添加同级主题", "Enter") { menuFor = null; state.select(menuId); state.addSibling() }
+                    CtxItem("重命名", "F2") { menuFor = null; state.startEdit(menuId) }
+                    if (topic != null && topic.children.isNotEmpty()) {
+                        CtxItem(if (topic.collapsed) "展开分支" else "折叠分支", "") {
+                            menuFor = null; state.toggleCollapse(menuId)
+                        }
+                    }
+                    CtxItem("上移", "", enabled = canUp) { menuFor = null; state.select(menuId); state.moveSelected(-1) }
+                    CtxItem("下移", "", enabled = canDown) { menuFor = null; state.select(menuId); state.moveSelected(1) }
+                    // Keep it clickable for the root so the toast can explain why it cannot be deleted.
+                    CtxItem(if (menuId == state.sheet.root.id) "删除（中心主题受保护）" else "删除", "Del") {
+                        menuFor = null; state.select(menuId); state.deleteSelected()
+                    }
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun CtxItem(
+    label: String,
+    shortcut: String,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    DropdownMenuItem(
+        text = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(label, fontSize = 13.sp)
+                if (shortcut.isNotEmpty()) {
+                    Spacer(Modifier.weight(1f))
+                    HSpace(16.dp)
+                    Text(
+                        shortcut, fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                    )
+                }
+            }
+        },
+        onClick = onClick,
+        enabled = enabled
+    )
 }
 
 @Composable
@@ -460,7 +495,7 @@ private fun TopicEditor(node: MapNode, theme: MindTheme, vp: ViewportState, stat
     val isTable = state.sheet.structure == StructureType.TREE_TABLE
     // Canvas world units are raw pixels, while dp/sp are scaled by the display density.
     // Convert so the in-place editor covers the node exactly on HiDPI screens.
-    val d = androidx.compose.ui.platform.LocalDensity.current.density
+    val d = LocalDensity.current.density
     val shape = RoundedCornerShape((Renderer.cornerOf(node) / d).dp)
     Box(
         Modifier

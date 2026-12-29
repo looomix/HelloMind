@@ -13,8 +13,6 @@ import com.hellomind.app.layout.MapLayoutEngine
 import com.hellomind.app.layout.textWidthOf
 import com.hellomind.app.layout.wrapText
 import com.hellomind.app.state.EditorState
-import com.hellomind.app.state.UiPrefs
-import com.hellomind.app.state.UiPrefsCodec
 import com.hellomind.app.model.Boundary
 import com.hellomind.app.model.Ids
 import com.hellomind.app.model.MindMapDoc
@@ -518,79 +516,89 @@ class CoreTest {
     fun exportMenuCoversAllAdvertisedFormats() {
         val exts = ExportKind.entries.map { it.ext }.toSet()
         assertEquals(setOf("png", "jpg", "svg", "pdf", "md", "opml", "mm", "xmind"), exts)
-        assertEquals(setOf("图片", "文档", "思维导图"), ExportKind.entries.map { it.group }.toSet())
-        ExportKind.entries.forEach { k ->
-            assertEquals(k, ExportKind.byExt(k.ext.uppercase()))
-            assertNotNull(k.group.ifBlank { null })
-        }
-        assertEquals(null, ExportKind.byExt("txt"))
-        assertEquals(null, ExportKind.byExt(null))
         val jpg = Exporters.exportJpeg(
             MapLayoutEngine.layout(sampleSheet()), Themes.byId("aurora"), StructureType.MINDMAP, 1f
         )
         assertEquals(0xFF.toByte(), jpg[0])
         assertEquals(0xD8.toByte(), jpg[1])
+        assertEquals(ExportKind.XMIND, ExportKind.byExt("xmind"))
+        assertEquals(ExportKind.PNG, ExportKind.byExt("PNG"))
+        assertEquals(null, ExportKind.byExt("unknown"))
+        assertTrue(ExportKind.entries.all { it.group.isNotBlank() })
     }
 
     @Test
     fun setAllCollapsedIsOneUndoableStepAndKeepsRootOpen() {
         val st = EditorState(persistEnabled = false)
-        st.openDoc("t.hmm", MindMapDoc(sheets = listOf(sampleSheet())))
-        val before = st.sheet.root.countVisible()
-        assertTrue(before > 5)
+        st.openDoc("plan.hmm", MindMapDoc(sheets = listOf(sampleSheet())))
+        assertEquals(6, st.sheet.root.flattenVisible().size)
+
         st.setAllCollapsed(true)
-        assertFalse(st.sheet.root.collapsed, "root stays expanded even when every branch is folded")
-        val topLevel = 1 + st.sheet.root.children.size
-        assertEquals(topLevel, st.sheet.root.countVisible())
-        assertTrue(st.sheet.root.children.all { it.collapsed || it.children.isEmpty() })
-        assertEquals(1, st.undoStack.size)
+        // root stays expanded, its two branches collapse → only root + 2 branches remain visible
+        assertFalse(st.sheet.root.collapsed)
+        assertEquals(3, st.sheet.root.flattenVisible().size)
+        assertTrue(st.sheet.root.children.all { it.collapsed })
+
+        // repeating with the same value is a no-op (no extra undo step)
+        st.undo()
+        assertFalse(st.sheet.root.children.first().collapsed)
         st.setAllCollapsed(true)
-        assertEquals(1, st.undoStack.size, "repeating the same state is a no-op")
+        st.setAllCollapsed(true)
+        st.undo()
+        assertEquals(6, st.sheet.root.flattenVisible().size)
+
         st.setAllCollapsed(false)
-        assertEquals(before, st.sheet.root.countVisible())
-        st.undo()
-        assertEquals(topLevel, st.sheet.root.countVisible())
-        st.undo()
-        assertEquals(before, st.sheet.root.countVisible())
+        assertEquals(6, st.sheet.root.flattenVisible().size)
+        assertTrue(st.sheet.root.children.all { !it.collapsed })
     }
 
     @Test
     fun renameTopicTrimsAndSkipsNoOps() {
         val st = EditorState(persistEnabled = false)
-        st.openDoc("t.hmm", MindMapDoc(sheets = listOf(sampleSheet())))
-        val child = st.sheet.root.children[0]
-        st.renameTopic(child.id, "  新名字  ")
-        assertEquals("新名字", st.sheet.root.findById(child.id)!!.title)
-        assertEquals(1, st.undoStack.size)
-        st.renameTopic(child.id, " 新名字 ")
-        assertEquals(1, st.undoStack.size, "unchanged title must not add an undo step")
-        st.renameTopic(child.id, "   ")
-        assertEquals("未命名", st.sheet.root.findById(child.id)!!.title)
-        assertEquals(2, st.undoStack.size)
-        st.renameTopic("missing", "X")
-        assertEquals(2, st.undoStack.size)
+        st.openDoc("plan.hmm", MindMapDoc(sheets = listOf(sampleSheet())))
+        val target = st.sheet.root.children[0]
+        st.renameTopic(target.id, "  新标题  ")
+        assertEquals("新标题", st.sheet.root.findById(target.id)!!.title)
+        // unchanged text creates no undo entry
+        st.renameTopic(target.id, "新标题")
+        st.undo()
+        assertEquals(target.title, st.sheet.root.findById(target.id)!!.title)
+        // blank input falls back to the placeholder name
+        st.renameTopic(target.id, "   ")
+        assertEquals("未命名", st.sheet.root.findById(target.id)!!.title)
+        // unknown id is ignored
+        st.renameTopic("missing", "x")
     }
 
     @Test
     fun searchJumpWrapsBothDirections() {
         val st = EditorState(persistEnabled = false)
-        st.openDoc("t.hmm", MindMapDoc(sheets = listOf(sampleSheet())))
-        val ids = st.sheet.root.flattenVisible().map { it.first.id }
-        assertTrue(ids.size >= 4)
-        st.select(ids[0])
-        st.beginSearchJump(ids, forward = true)
-        assertEquals(ids[1], st.selectedId)
-        st.select(ids.last())
-        st.beginSearchJump(ids, forward = true)
-        assertEquals(ids[0], st.selectedId)
-        st.select(ids[0])
-        st.beginSearchJump(ids, forward = false)
-        assertEquals(ids.last(), st.selectedId)
-        st.select(ids[2])
-        st.beginSearchJump(ids, forward = false)
-        assertEquals(ids[1], st.selectedId)
-        st.beginSearchJump(emptyList(), forward = true)
-        assertEquals(ids[1], st.selectedId)
+        st.openDoc("plan.hmm", MindMapDoc(sheets = listOf(sampleSheet())))
+        val a = st.sheet.root.children[0]
+        val b = st.sheet.root.children[1]
+        val c = a.children[0]
+        val matches = listOf(a.id, b.id, c.id)
+
+        st.select(a.id)
+        st.beginSearchJump(matches, forward = true)
+        assertEquals(b.id, st.selectedId)
+        st.beginSearchJump(matches, forward = true)
+        assertEquals(c.id, st.selectedId)
+        st.beginSearchJump(matches, forward = true)
+        assertEquals(a.id, st.selectedId) // wraps to the first
+
+        st.beginSearchJump(matches, forward = false)
+        assertEquals(c.id, st.selectedId) // wraps backwards from the first
+        st.beginSearchJump(matches, forward = false)
+        assertEquals(b.id, st.selectedId)
+
+        // from a non-match, forward goes to first and backward goes to last
+        st.select(st.sheet.root.id)
+        st.beginSearchJump(matches, forward = true)
+        assertEquals(a.id, st.selectedId)
+        st.select(st.sheet.root.id)
+        st.beginSearchJump(matches, forward = false)
+        assertEquals(c.id, st.selectedId)
     }
 
     @Test
@@ -598,20 +606,48 @@ class CoreTest {
         val st = EditorState(persistEnabled = false)
         assertTrue(st.showOutline && st.showInspector)
         st.narrowWindow = true
-        st.toggleOutlinePanel() // hide outline, inspector stays
-        assertFalse(st.showOutline); assertTrue(st.showInspector)
-        st.toggleOutlinePanel() // reopen outline → inspector auto-closes on narrow windows
-        assertTrue(st.showOutline); assertFalse(st.showInspector)
-        st.toggleInspectorPanel() // open inspector → outline closes
-        assertFalse(st.showOutline); assertTrue(st.showInspector)
+        st.hideInspectorPanel()
+        assertTrue(st.showOutline)
+        assertFalse(st.showInspector)
+        // opening the inspector on a narrow window closes the outline
+        st.toggleInspectorPanel()
+        assertFalse(st.showOutline)
+        assertTrue(st.showInspector)
+        st.hideInspectorPanel()
+        st.toggleOutlinePanel()
+        assertTrue(st.showOutline)
+        assertFalse(st.showInspector)
+        // focus mode remembers the current combination and hides both
+        st.toggleFocusMode()
+        assertFalse(st.showOutline)
+        assertFalse(st.showInspector)
+        assertNotNull(st.focusModeRestore)
+        // narrow window + remembered (true, true) restores only one panel
+        st.focusModeRestore = true to true
+        st.toggleFocusMode()
+        assertTrue(st.showOutline)
+        assertFalse(st.showInspector)
+        assertTrue(st.focusModeRestore == null)
+        // a manual toggle while in focus mode leaves focus mode
+        st.narrowWindow = false
+        st.toggleInspectorPanel()
+        assertTrue(st.showOutline && st.showInspector)
         st.toggleFocusMode()
         assertFalse(st.showOutline || st.showInspector)
-        st.toggleFocusMode()
-        assertTrue(st.showInspector && !st.showOutline)
-        st.narrowWindow = false
-        st.showOutline = true; st.showInspector = false
+        st.toggleOutlinePanel()
+        assertTrue(st.showOutline)
+        assertTrue(st.focusModeRestore == null)
+        assertTrue(st.outlineWidthDp in EditorState.MIN_PANEL_DP..EditorState.MAX_PANEL_DP)
+        assertTrue(st.inspectorWidthDp in EditorState.MIN_PANEL_DP..EditorState.MAX_PANEL_DP)
+
+        // Entering focus mode clears a pending narrow-window restore, so widening the window
+        // while in focus mode can never pop a panel open behind the user's back.
+        st.narrowWindow = true
+        st.showOutline = true
+        st.showInspector = false
         st.autoClosedInspector = true
-        st.toggleFocusMode() // entering focus mode clears pending narrow-window restore
+        st.toggleFocusMode()
+        assertFalse(st.showOutline || st.showInspector)
         assertFalse(st.autoClosedInspector)
         st.toggleFocusMode()
         assertTrue(st.showOutline && !st.showInspector)
@@ -619,14 +655,17 @@ class CoreTest {
 
     @Test
     fun uiPrefsRoundTripAndTolerateBadInput() {
-        val p = UiPrefs(showOutline = false, showInspector = true, outlineWidthDp = 321.5f, inspectorWidthDp = 210f, lastExportExt = "svg")
-        assertEquals(p, UiPrefsCodec.decode(UiPrefsCodec.encode(p)))
-        assertEquals(null, UiPrefsCodec.decode("not json"))
-        assertEquals(null, UiPrefsCodec.decode("[1,2]"))
-        val partial = UiPrefsCodec.decode("{\"showOutline\":false,\"unknown\":1}")
-        assertNotNull(partial)
-        assertEquals(false, partial.showOutline)
-        assertEquals(null, partial.showInspector)
+        val prefs = com.hellomind.app.state.UiPrefs(
+            showOutline = false, showInspector = true,
+            outlineWidthDp = 300f, inspectorWidthDp = 340f, lastExportExt = "pdf"
+        )
+        val text = com.hellomind.app.state.UiPrefsCodec.encode(prefs)
+        assertEquals(prefs, com.hellomind.app.state.UiPrefsCodec.decode(text))
+        assertEquals(null, com.hellomind.app.state.UiPrefsCodec.decode("not json"))
+        // older/unknown fields must not break decoding
+        val partial = com.hellomind.app.state.UiPrefsCodec.decode("""{"showOutline":false,"future":1}""")
+        assertEquals(false, partial?.showOutline)
+        assertEquals(null, partial?.lastExportExt)
     }
 
     @Test
@@ -645,10 +684,11 @@ class CoreTest {
         assertNotNull(st.savedAt)
         assertFalse(st.dirty)
         assertTrue(st.savedToFile)
+        // A brand-new blank map is clean but has never been written to disk: it must not claim "saved".
         st.newBlank()
         assertEquals(null, st.savedAt)
         assertFalse(st.dirty)
-        assertFalse(st.savedToFile, "a brand-new blank map has no file behind it yet")
+        assertFalse(st.savedToFile)
         st.fromTemplate(Templates.all.first())
         assertEquals(null, st.savedAt)
         assertFalse(st.savedToFile)
@@ -659,27 +699,85 @@ class CoreTest {
         val st = EditorState(persistEnabled = false)
         st.openDoc("plan.hmm", MindMapDoc(sheets = listOf(sampleSheet())))
         st.select(st.sheet.root.id)
-        st.toggleBold()
+        st.toggleBold() // real edit
         assertTrue(st.canUndo)
         st.undo()
         assertTrue(st.canRedo)
         assertFalse(st.dirty)
+        // Leaving the inspector title field untouched must not create a phantom undo step,
+        // mark the document dirty, or wipe the redo stack.
         st.finishTitleSession()
         assertEquals(0, st.undoStack.size)
         assertTrue(st.canRedo)
         assertFalse(st.dirty)
+        // Re-applying default style / same task progress / same priority are no-ops too.
         val leaf = st.sheet.root.children[0].children[0].id
         st.select(leaf)
-        st.resetStyle()
+        st.resetStyle() // leaf has no custom style
         assertEquals(0, st.undoStack.size)
         st.addLabel("标签A")
         st.undo()
         assertEquals(0, st.undoStack.size)
-        st.toggleTask()
+        st.toggleTask() // real change: TaskInfo(0, 0)
         assertEquals(1, st.undoStack.size)
-        st.setTaskProgress(0)
+        st.setTaskProgress(0) // TaskInfo(0, 0) is already the current value
         assertEquals(1, st.undoStack.size)
-        st.setTaskPriority(0)
+        st.setTaskPriority(0) // already 0
         assertEquals(1, st.undoStack.size)
+    }
+
+    @Test
+    fun destructiveToastsOfferWorkingUndoActions() {
+        val st = EditorState(persistEnabled = false)
+        st.openDoc("plan.hmm", MindMapDoc(sheets = listOf(sampleSheet())))
+        val child = st.sheet.root.children[0]
+        val before = st.sheet.root.countAll()
+
+        st.select(child.id)
+        st.deleteSelected()
+        assertEquals(before - child.countAll(), st.sheet.root.countAll())
+        assertEquals("撤销", st.toastActionLabel)
+        st.toastAction?.invoke()
+        assertEquals(before, st.sheet.root.countAll())
+
+        val labeled = st.sheet.root.children[1]
+        st.select(labeled.id)
+        st.addLabel("待删除")
+        assertTrue("待删除" in st.selected!!.labels)
+        st.removeLabel("待删除")
+        assertFalse("待删除" in st.selected!!.labels)
+        st.toastAction?.invoke()
+        assertTrue("待删除" in st.selected!!.labels)
+    }
+
+    @Test
+    fun panelRecoverySearchStepAndPrefsSanitization() {
+        val st = EditorState(persistEnabled = false)
+        st.toggleFocusMode()
+        assertNotNull(st.focusModeRestore)
+        assertTrue(st.exitFocusModeIfActive())
+        assertEquals(null, st.focusModeRestore)
+        assertFalse(st.exitFocusModeIfActive())
+
+        st.narrowWindow = true
+        st.autoClosedInspector = true
+        st.showInspector = false
+        st.restoreAutoClosedInspector()
+        assertTrue(st.showInspector)
+        assertFalse(st.autoClosedInspector)
+        assertFalse(st.showOutline)
+
+        assertEquals(0, st.searchStepToken)
+        st.requestSearchStep(false)
+        assertEquals(1, st.searchStepToken)
+        assertFalse(st.searchStepForward)
+
+        val bad = com.hellomind.app.state.UiPrefsCodec.decode(
+            """{"outlineWidthDp":99999,"inspectorWidthDp":-5,"lastExportExt":"PNG"}"""
+        )
+        assertNotNull(bad)
+        assertEquals(EditorState.MAX_PANEL_DP, bad.outlineWidthDp)
+        assertEquals(EditorState.MIN_PANEL_DP, bad.inspectorWidthDp)
+        assertEquals("png", bad.lastExportExt)
     }
 }

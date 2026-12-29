@@ -155,7 +155,7 @@ fun HomeScreen(
                 Templates.all.chunked(gridCols).forEach { row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         row.forEach { t: TemplateInfo ->
-                            TemplateCard(t, modifier = Modifier.weight(1f)) { onTemplate(t) }
+                            TemplateCard(t, modifier = Modifier.weight(1f), onApply = { onTemplate(t) })
                         }
                         repeat(gridCols - row.size) { Spacer(Modifier.weight(1f)) }
                     }

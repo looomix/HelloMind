@@ -58,21 +58,21 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupPositionProvider
-import androidx.compose.ui.window.PopupProperties
-import kotlinx.coroutines.delay
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import com.hellomind.app.state.EditorState
+import kotlinx.coroutines.delay
 
 /** Lets shared widgets (text fields, etc.) reach the editor state without threading it through every call. */
 val LocalEditorState = staticCompositionLocalOf<EditorState?> { null }
@@ -263,10 +263,63 @@ fun DividerSoft(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().padding(vertical = 6.dp).height(1.dp).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)))
 }
 
+private class TipPositionProvider : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize
+    ): IntOffset {
+        val maxX = (windowSize.width - popupContentSize.width - 4).coerceAtLeast(4)
+        val x = (anchorBounds.left + anchorBounds.width / 2 - popupContentSize.width / 2).coerceIn(4, maxX)
+        var y = anchorBounds.bottom + 6
+        if (y + popupContentSize.height > windowSize.height - 4) {
+            y = anchorBounds.top - popupContentSize.height - 6
+        }
+        return IntOffset(x, y.coerceAtLeast(4))
+    }
+}
+
+/**
+ * Lightweight hover tooltip (desktop). Wraps any control; shows [text] in a small dark bubble
+ * just below the hovered element, nudging above it when there is no room at the bottom.
+ */
+@Composable
+fun HoverTip(
+    text: String,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    Box(modifier.hoverable(interaction)) {
+        content()
+        if (hovered && text.isNotEmpty()) {
+            Popup(
+                popupPositionProvider = remember { TipPositionProvider() },
+                properties = PopupProperties(focusable = false, dismissOnBackPress = false, dismissOnClickOutside = false)
+            ) {
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Brand.Ink.copy(alpha = 0.94f))
+                        .padding(horizontal = 9.dp, vertical = 5.dp)
+                ) {
+                    Text(text, color = Color.White, fontSize = 11.sp, maxLines = 2)
+                }
+            }
+        }
+    }
+}
+
 /**
  * Compact text field with soft border, used in the inspector, top bar and dialogs.
  * Reports focus to [EditorState] so global shortcuts don't steal keys while typing, and
  * invokes [onFocusLost] so callers can end an undo-coalescing session.
+ *
+ * Extras for the search box and dialogs: [requestFocusOnAppear] / [selectAllOnFocus] /
+ * [focusToken] (bump to refocus + select all), [onShiftEnter], [onEscape], and a [trailing]
+ * overlay (e.g. match counter + clear button) whose width is reserved via [trailingWidth].
  */
 @Composable
 fun SoftTextField(
@@ -284,19 +337,28 @@ fun SoftTextField(
     requestFocusOnAppear: Boolean = false,
     selectAllOnFocus: Boolean = false,
     focusToken: Int = 0,
-    trailingWidth: Dp = 0.dp,
-    trailing: (@Composable () -> Unit)? = null
+    trailing: (@Composable () -> Unit)? = null,
+    trailingWidth: Dp = 0.dp
 ) {
     val shape = RoundedCornerShape(10.dp)
     val tracker = LocalEditorState.current
     var focused by remember { mutableStateOf(false) }
-    var tfv by remember { mutableStateOf(TextFieldValue(value)) }
     val focusRequester = remember { FocusRequester() }
-    var handledFocusToken by remember { mutableStateOf(focusToken) }
-
-    LaunchedEffect(value) {
-        if (value != tfv.text) tfv = TextFieldValue(value, selection = TextRange(value.length))
+    var tfv by remember {
+        mutableStateOf(TextFieldValue(value, TextRange(value.length)))
     }
+    // Keep the local selection-bearing value in sync when the owner changes the text.
+    if (tfv.text != value) {
+        tfv = TextFieldValue(value, TextRange(value.length))
+    }
+    // If the field is removed while focused (switching screens, closing a panel, picking another
+    // topic), release its focus slot so global shortcuts are not disabled forever.
+    DisposableEffect(tracker) {
+        onDispose {
+            if (focused) tracker?.onInputFocus(false)
+        }
+    }
+    var handledFocusToken by remember { mutableStateOf(focusToken) }
     // Only react to a token bump that happens while this field is alive. A freshly composed field
     // (window resized across the compact breakpoint, panel re-shown, …) must not steal focus just
     // because Ctrl+F was used earlier in the session.
@@ -309,13 +371,6 @@ fun SoftTextField(
             if (selectAllOnFocus || tokenAdvanced) {
                 tfv = tfv.copy(selection = TextRange(0, tfv.text.length))
             }
-        }
-    }
-    // If the field is removed while focused (switching screens, closing a panel, picking another
-    // topic), release its focus slot so global shortcuts are not disabled forever.
-    DisposableEffect(tracker) {
-        onDispose {
-            if (focused) tracker?.onInputFocus(false)
         }
     }
     Box(
@@ -331,18 +386,19 @@ fun SoftTextField(
                 placeholder,
                 modifier = Modifier.padding(start = 12.dp, end = 12.dp + trailingWidth),
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                fontSize = fontSize
+                fontSize = fontSize,
+                maxLines = 1
             )
         }
         BasicTextField(
             value = tfv,
-            onValueChange = {
-                tfv = it
-                onValueChange(it.text)
+            onValueChange = { nv ->
+                tfv = nv
+                if (nv.text != value) onValueChange(nv.text)
             },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 10.dp, end = if (trailing != null) 10.dp + trailingWidth else 10.dp, top = 9.dp, bottom = 9.dp)
+                .padding(start = 10.dp, end = 10.dp + trailingWidth, top = 9.dp, bottom = 9.dp)
                 .focusRequester(focusRequester)
                 .onFocusChanged { st ->
                     if (st.isFocused != focused) {
@@ -357,14 +413,14 @@ fun SoftTextField(
                 .onPreviewKeyEvent { e ->
                     if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     when {
-                        e.key == Key.Escape && onEscape != null -> {
-                            onEscape(); true
-                        }
                         e.key == Key.Enter && e.isShiftPressed && onShiftEnter != null -> {
                             onShiftEnter(); true
                         }
                         e.key == Key.Enter && onEnter != null -> {
                             onEnter(); true
+                        }
+                        e.key == Key.Escape && onEscape != null -> {
+                            onEscape(); true
                         }
                         else -> false
                     }
@@ -375,51 +431,9 @@ fun SoftTextField(
         )
         if (trailing != null) {
             Box(
-                Modifier.align(Alignment.CenterEnd).padding(end = 4.dp).width(trailingWidth),
-                contentAlignment = Alignment.CenterEnd
+                Modifier.align(Alignment.CenterEnd).padding(end = 6.dp),
+                contentAlignment = Alignment.Center
             ) { trailing() }
-        }
-    }
-}
-
-/** Lightweight hover tooltip anchored under [content]; never steals focus or blocks clicks. */
-@Composable
-fun HoverTip(tip: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    Box(modifier.hoverable(interaction)) {
-        content()
-        if (hovered && tip.isNotEmpty()) {
-            Popup(
-                popupPositionProvider = object : PopupPositionProvider {
-                    override fun calculatePosition(
-                        anchorBounds: IntRect,
-                        windowSize: IntSize,
-                        layoutDirection: LayoutDirection,
-                        popupContentSize: IntSize
-                    ): IntOffset {
-                        val x = anchorBounds.center.x - popupContentSize.width / 2
-                        val y = anchorBounds.bottom + 6
-                        return IntOffset(
-                            x.coerceIn(4, (windowSize.width - popupContentSize.width - 4).coerceAtLeast(4)),
-                            y
-                        )
-                    }
-                },
-                properties = PopupProperties(
-                    focusable = false,
-                    dismissOnBackPress = false,
-                    dismissOnClickOutside = false
-                )
-            ) {
-                Box(
-                    Modifier.clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFF1E1B3A))
-                        .padding(horizontal = 8.dp, vertical = 5.dp)
-                ) {
-                    Text(tip, fontSize = 11.sp, color = Color.White, maxLines = 2)
-                }
-            }
         }
     }
 }

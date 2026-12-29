@@ -19,7 +19,18 @@ data class UiPrefs(
 object UiPrefsCodec {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-    fun encode(p: UiPrefs): String = json.encodeToString(UiPrefs.serializer(), p)
+    fun encode(p: UiPrefs): String = json.encodeToString(UiPrefs.serializer(), sanitize(p))
 
-    fun decode(text: String): UiPrefs? = runCatching { json.decodeFromString(UiPrefs.serializer(), text) }.getOrNull()
+    fun decode(text: String): UiPrefs? = runCatching {
+        sanitize(json.decodeFromString(UiPrefs.serializer(), text))
+    }.getOrNull()
+
+    /** Never let NaN, infinity or an out-of-range old version value collapse a side panel. */
+    fun sanitize(p: UiPrefs): UiPrefs = p.copy(
+        outlineWidthDp = p.outlineWidthDp?.takeIf { it.isFinite() }
+            ?.coerceIn(EditorState.MIN_PANEL_DP, EditorState.MAX_PANEL_DP),
+        inspectorWidthDp = p.inspectorWidthDp?.takeIf { it.isFinite() }
+            ?.coerceIn(EditorState.MIN_PANEL_DP, EditorState.MAX_PANEL_DP),
+        lastExportExt = p.lastExportExt?.trim()?.lowercase()?.takeIf { it.length <= 12 }
+    )
 }

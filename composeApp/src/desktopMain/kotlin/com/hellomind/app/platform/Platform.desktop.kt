@@ -21,9 +21,6 @@ import java.io.File
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -129,6 +126,8 @@ actual object AppStorage {
         runCatching { File(dir, "recovery.json.tmp").delete() }
     }
 
+    actual fun quarantineSnapshot() = quarantine(file)
+
     private val prefsFile: File get() = File(dir, "prefs.json")
 
     actual fun readPrefs(): String? {
@@ -138,16 +137,29 @@ actual object AppStorage {
     }
 
     actual fun writePrefs(json: String) {
-        val d = dir
-        val tmp = File(d, "prefs.json.tmp")
-        tmp.writeText(json)
-        runCatching { Files.move(tmp.toPath(), prefsFile.toPath(), StandardCopyOption.REPLACE_EXISTING) }
-            .onFailure { runCatching { tmp.copyTo(prefsFile, overwrite = true); tmp.delete() } }
+        runCatching {
+            val d = dir
+            val tmp = File(d, "prefs.json.tmp")
+            tmp.writeText(json)
+            runCatching { Files.move(tmp.toPath(), prefsFile.toPath(), StandardCopyOption.REPLACE_EXISTING) }
+                .onFailure { runCatching { tmp.copyTo(prefsFile, overwrite = true); tmp.delete() } }
+        }
+    }
+
+    actual fun quarantinePrefs() = quarantine(prefsFile)
+
+    private fun quarantine(source: File) {
+        runCatching {
+            if (!source.isFile) return@runCatching
+            val target = File(source.parentFile, "${source.name}.corrupt.${nowMillis()}")
+            Files.move(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
     }
 }
 
 actual fun formatClock(millis: Long): String =
-    SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(millis))
+    runCatching { java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(millis)) }
+        .getOrDefault("")
 
 @Composable
 actual fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit) {

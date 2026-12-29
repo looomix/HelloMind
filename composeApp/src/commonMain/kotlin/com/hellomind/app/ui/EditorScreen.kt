@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -40,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -87,6 +89,9 @@ fun EditorScreen(
             else state.beginSearchJump(searchMatches, forward)
         }
     }
+    LaunchedEffect(state.searchStepToken) {
+        if (state.searchStepToken > 0) onSearchStep(state.searchStepForward)
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val compact = maxWidth < 1160.dp
@@ -104,7 +109,11 @@ fun EditorScreen(
                     state.autoClosedInspector = true
                     state.focusModeRestore = null
                     state.persistPrefs()
-                    state.toast("窗口较窄，已自动收起属性面板")
+                    state.toast(
+                        "窗口较窄，已自动收起属性面板",
+                        actionLabel = "恢复",
+                        action = { state.restoreAutoClosedInspector() }
+                    )
                 }
             } else if (state.autoClosedInspector) {
                 state.autoClosedInspector = false
@@ -135,13 +144,13 @@ fun EditorScreen(
                             modifier = Modifier.fillMaxSize()
                         )
                         val quickAlpha by animateFloatAsState(
-                            targetValue = if (state.canvasIdle) 0.32f else 1f,
+                            targetValue = if (state.canvasIdle) 0.62f else 1f,
                             animationSpec = tween(320), label = "quickAlpha"
                         )
                         if (!state.showInspector) {
                             QuickAddBar(
                                 state,
-                                Modifier.align(Alignment.BottomStart).padding(14.dp)
+                                Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 64.dp)
                                     .graphicsLayer { alpha = quickAlpha }
                             )
                         }
@@ -189,13 +198,13 @@ fun EditorScreen(
                                 )
                             }
                             val quickAlpha by animateFloatAsState(
-                                targetValue = if (state.canvasIdle) 0.32f else 1f,
+                                targetValue = if (state.canvasIdle) 0.62f else 1f,
                                 animationSpec = tween(320), label = "quickAlpha"
                             )
                             if (!state.showInspector) {
                                 QuickAddBar(
                                     state,
-                                    Modifier.align(Alignment.BottomStart).padding(14.dp)
+                                    Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 64.dp)
                                         .graphicsLayer { alpha = quickAlpha }
                                 )
                             }
@@ -225,6 +234,9 @@ fun EditorScreen(
                         }
                     }
                 }
+                if (state.focusModeRestore != null) {
+                    FocusExitChip(state, Modifier.align(Alignment.TopCenter).padding(top = 10.dp))
+                }
             }
             StatusBar(state, searchMatches.size, showHints = !compact && platformName() != "Android")
         }
@@ -238,26 +250,63 @@ private fun CollapsedPanelHandle(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(50)
+    val shape = RoundedCornerShape(16.dp)
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    HoverTip(tip, modifier.padding(horizontal = 4.dp)) {
+    val touch = platformName() == "Android"
+    HoverTip(tip, modifier.padding(horizontal = 3.dp)) {
         Box(
             Modifier
+                .width(if (touch) 44.dp else 34.dp)
+                .height(if (touch) 84.dp else 72.dp)
                 .clip(shape)
                 .background(
                     if (hovered) MaterialTheme.colorScheme.primaryContainer
-                    else MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
+                    else MaterialTheme.colorScheme.surface.copy(alpha = 0.97f)
                 )
-                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.85f), shape)
+                .border(
+                    if (hovered) 1.5.dp else 1.dp,
+                    if (hovered) Brand.Indigo.copy(alpha = 0.9f)
+                    else MaterialTheme.colorScheme.outline.copy(alpha = 0.95f),
+                    shape
+                )
                 .hoverable(interaction)
-                .clickable { onClick() }
-                .padding(horizontal = 5.dp, vertical = 16.dp),
+                .clickable { onClick() },
             contentAlignment = Alignment.Center
         ) {
             Text(
-                glyph, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                color = if (hovered) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                glyph, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                color = if (hovered) Brand.Indigo else MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}
+
+@Composable
+private fun FocusExitChip(state: EditorState, modifier: Modifier = Modifier) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val alpha by animateFloatAsState(
+        targetValue = if (state.canvasIdle && !hovered) 0.42f else 0.96f,
+        animationSpec = tween(260),
+        label = "focusChipAlpha"
+    )
+    HoverTip("退出专注模式（F9 / Esc）", modifier.graphicsLayer { this.alpha = alpha }) {
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(50))
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.96f))
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.8f), RoundedCornerShape(50))
+                .hoverable(interaction)
+                .clickable { state.exitFocusModeIfActive() }
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "专注模式中 · 点击或按 F9/Esc 退出",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface
             )
         }
     }
@@ -269,45 +318,65 @@ private fun PanelSplitter(leftSide: Boolean, state: EditorState) {
     val density = LocalDensity.current.density
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val lineColor = if (hovered) Brand.Indigo.copy(alpha = 0.85f)
-    else MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
-    Box(
-        Modifier
-            .width(6.dp)
-            .fillMaxHeight()
-            .hoverable(interaction)
-            .pointerInput(leftSide) {
-                val d = density
-                detectDragGestures(
-                    onDragEnd = { state.persistPrefs() },
-                    onDragCancel = { state.persistPrefs() }
-                ) { change, drag ->
-                    change.consume()
-                    val delta = drag.x / d
-                    if (leftSide) {
-                        state.outlineWidthDp = (state.outlineWidthDp + delta)
-                            .coerceIn(EditorState.MIN_PANEL_DP, EditorState.MAX_PANEL_DP)
-                    } else {
-                        state.inspectorWidthDp = (state.inspectorWidthDp - delta)
-                            .coerceIn(EditorState.MIN_PANEL_DP, EditorState.MAX_PANEL_DP)
-                    }
-                }
-            }
-            .pointerInput(leftSide) {
-                detectTapGestures(onDoubleTap = {
-                    if (leftSide) state.outlineWidthDp = EditorState.DEFAULT_OUTLINE_DP
-                    else state.inspectorWidthDp = EditorState.DEFAULT_INSPECTOR_DP
-                    state.persistPrefs()
-                })
-            },
-        contentAlignment = Alignment.Center
-    ) {
+    val tip = "拖动调整宽度，双击恢复默认宽度"
+    HoverTip(tip) {
         Box(
             Modifier
-                .width(if (hovered) 2.dp else 1.dp)
+                .width(10.dp)
                 .fillMaxHeight()
-                .background(if (hovered) lineColor else MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
-        )
+                .hoverable(interaction)
+                .pointerInput(leftSide) {
+                    val d = density
+                    detectDragGestures(
+                        onDragEnd = { state.persistPrefs() },
+                        onDragCancel = { state.persistPrefs() }
+                    ) { change, drag ->
+                        change.consume()
+                        val delta = drag.x / d
+                        if (leftSide) {
+                            state.outlineWidthDp = (state.outlineWidthDp + delta)
+                                .coerceIn(EditorState.MIN_PANEL_DP, EditorState.MAX_PANEL_DP)
+                        } else {
+                            state.inspectorWidthDp = (state.inspectorWidthDp - delta)
+                                .coerceIn(EditorState.MIN_PANEL_DP, EditorState.MAX_PANEL_DP)
+                        }
+                    }
+                }
+                .pointerInput(leftSide) {
+                    detectTapGestures(onDoubleTap = {
+                        if (leftSide) state.outlineWidthDp = EditorState.DEFAULT_OUTLINE_DP
+                        else state.inspectorWidthDp = EditorState.DEFAULT_INSPECTOR_DP
+                        state.persistPrefs()
+                    })
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                Modifier
+                    .width(if (hovered) 3.dp else 1.dp)
+                    .fillMaxHeight()
+                    .background(
+                        if (hovered) Brand.Indigo.copy(alpha = 0.85f)
+                        else MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
+                    )
+            )
+            if (hovered) {
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Brand.Indigo)
+                        .padding(horizontal = 1.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "⋮",
+                        fontSize = 12.sp,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -393,10 +462,16 @@ private fun EditorTopBar(
                         savedTime != null -> "已保存 $savedTime"
                         else -> "已保存"
                     }
-                    Box(
-                        Modifier.clip(RoundedCornerShape(50)).background(pillBg).padding(horizontal = 8.dp, vertical = 3.dp)
-                    ) {
-                        Text(pillText, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = pillFg, maxLines = 1)
+                    HoverTip(if (!saved) "点击立即保存（Ctrl+S）" else "所有修改已保存") {
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(pillBg)
+                                .clickable(enabled = !saved) { onSave() }
+                                .padding(horizontal = 9.dp, vertical = 5.dp)
+                        ) {
+                            Text(pillText, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = pillFg, maxLines = 1)
+                        }
                     }
                 }
             }
@@ -560,11 +635,13 @@ private fun SearchBox(
                     maxLines = 1
                 )
                 HSpace(2.dp)
-                Box(
-                    Modifier.clip(CircleShape).clickable { state.searchQuery = "" }
-                        .padding(horizontal = 6.dp, vertical = 4.dp)
-                ) {
-                    Text("×", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                HoverTip("清空搜索（Esc）") {
+                    Box(
+                        Modifier.size(28.dp).clip(CircleShape).clickable { state.searchQuery = "" },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("×", fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         })
@@ -647,7 +724,7 @@ private fun StatusBar(state: EditorState, matchCount: Int, showHints: Boolean) {
         }
         if (showHints) {
             Text(
-                "Ctrl+F 搜索 · Tab 子主题 · Enter 同级 · F2 编辑 · F 居中 · F9 专注 · Ctrl+滚轮 缩放",
+                "双击编辑 · Tab 子主题 · Enter 同级 · F2 编辑 · F 居中 · F9 专注 · Ctrl+滚轮 缩放",
                 fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )

@@ -60,13 +60,18 @@ class AppController(
             return
         }
         scope.launch {
-            val snap = withContext(Dispatchers.Default) {
-                runCatching { AppStorage.readSnapshot()?.let { DocCodec.decodeFromString(it) } }.getOrNull()
+            val raw = withContext(Dispatchers.Default) {
+                runCatching { AppStorage.readSnapshot() }.getOrNull()
             }
-            if (snap != null && snap.sheets.isNotEmpty()) {
-                pendingRecovery = snap
-            } else {
-                withContext(Dispatchers.Default) { runCatching { AppStorage.clearSnapshot() } }
+            val snap = raw?.takeIf { it.isNotBlank() }?.let { text ->
+                runCatching { DocCodec.decodeFromString(text) }.getOrNull()
+            }
+            when {
+                snap != null && snap.sheets.isNotEmpty() -> pendingRecovery = snap
+                !raw.isNullOrBlank() -> withContext(Dispatchers.Default) {
+                    runCatching { AppStorage.quarantineSnapshot() }
+                }
+                else -> withContext(Dispatchers.Default) { runCatching { AppStorage.clearSnapshot() } }
             }
         }
     }
@@ -251,12 +256,8 @@ class AppController(
                     kind.mime,
                     bytes,
                     onDone = { ok ->
-                        if (ok) {
-                            state.noteExported(kind.ext)
-                            state.toast("已导出 ${kind.label}：$fileName")
-                        } else {
-                            state.toast("已取消导出")
-                        }
+                        if (ok) state.noteExported(kind.ext)
+                        state.toast(if (ok) "已导出 ${kind.label}：$fileName" else "已取消导出")
                     },
                     onError = { msg -> state.toast("导出失败：$msg") }
                 )
@@ -266,7 +267,7 @@ class AppController(
         }
     }
 
-    /** Ctrl+Shift+E: repeat the last export format (PNG on first use). */
+    /** Ctrl+Shift+E: repeat the last export format (falls back to PNG on first use). */
     fun exportLast() {
         val kind = ExportKind.byExt(state.lastExportExt) ?: ExportKind.PNG
         export(kind)
@@ -280,6 +281,7 @@ class AppController(
         if (state.showTemplates || state.showAbout) return false
         val ctrl = e.isCtrlPressed
         val shift = e.isShiftPressed
+        val alt = e.isAltPressed
         if (state.screen == Screen.HOME) {
             return when {
                 ctrl && e.key == Key.N -> { newBlank(); true }
@@ -287,31 +289,38 @@ class AppController(
                 else -> false
             }
         }
-        // File shortcuts work even while a field on the editor page has focus.
+        // File / search shortcuts work even while a field on the editor page has focus.
         if (ctrl && e.key == Key.S) { doSave(); return true }
         if (ctrl && e.key == Key.O) { open(); return true }
         if (ctrl && e.key == Key.N) { newBlank(); return true }
+        if (ctrl && e.key == Key.F) { state.requestSearchFocus(); return true }
         if (ctrl && shift && e.key == Key.E) { exportLast(); return true }
+        if (e.key == Key.F3) { state.requestSearchStep(!shift); return true }
         if (state.editingId != null || state.inputFocusCount > 0) return false
         return when {
-            ctrl && e.key == Key.F -> { state.requestSearchFocus(); true }
-            ctrl && e.key == Key.Z && shift -> { state.redo(); true }
-            ctrl && e.key == Key.Z -> { state.undo(); true }
-            ctrl && e.key == Key.Y -> { state.redo(); true }
+            ctrl && alt && e.key == Key.One -> { state.toggleOutlinePanel(); true }
+            ctrl && alt && e.key == Key.Two -> { state.toggleInspectorPanel(); true }
             ctrl && e.key == Key.Equals -> { state.zoomInToken++; true }
             ctrl && e.key == Key.Minus -> { state.zoomOutToken++; true }
             ctrl && e.key == Key.Zero -> { state.zoomResetToken++; true }
             ctrl && e.key == Key.One -> { state.requestFit(); true }
+            alt && e.key == Key.One -> { state.toggleOutlinePanel(); true }
+            alt && e.key == Key.Two -> { state.toggleInspectorPanel(); true }
+            ctrl && e.key == Key.Z && shift -> { state.redo(); true }
+            ctrl && e.key == Key.Z -> { state.undo(); true }
+            ctrl && e.key == Key.Y -> { state.redo(); true }
             e.key == Key.F9 -> { state.toggleFocusMode(); true }
-            e.isAltPressed && e.key == Key.One -> { state.toggleOutlinePanel(); true }
-            e.isAltPressed && e.key == Key.Two -> { state.toggleInspectorPanel(); true }
             e.key == Key.F -> { state.requestFocusSelected(); true }
             e.key == Key.F2 -> { state.startEdit(); true }
             e.key == Key.Tab -> { state.addChild(); true }
             e.key == Key.Enter && !ctrl -> { state.addSibling(); true }
             e.key == Key.Delete || e.key == Key.Backspace -> { state.deleteSelected(); true }
             e.key == Key.Escape -> {
-                if (state.searchQuery.isNotEmpty()) state.searchQuery = "" else state.select(null)
+                when {
+                    state.searchQuery.isNotEmpty() -> state.searchQuery = ""
+                    state.exitFocusModeIfActive() -> Unit
+                    else -> state.select(null)
+                }
                 true
             }
             else -> false

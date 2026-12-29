@@ -1,7 +1,10 @@
 package com.hellomind.app
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -121,16 +124,33 @@ fun App(launchMode: String? = null, externalController: AppController? = null) {
                 // (open/import failures, copied links) are visible too.
                 val toastMsg = state.toast
                 if (toastMsg != null) {
-                    LaunchedEffect(toastMsg) {
-                        delay(2200)
-                        if (state.toast == toastMsg) state.toast = null
+                    val actionLabel = state.toastActionLabel
+                    LaunchedEffect(toastMsg, actionLabel, state.toastDurationMs) {
+                        delay(state.toastDurationMs)
+                        if (state.toast == toastMsg) state.clearToast()
                     }
                     Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp)) {
-                        Box(
-                            Modifier.clip(RoundedCornerShape(12.dp)).background(Brand.Ink.copy(alpha = 0.92f))
-                                .padding(horizontal = 16.dp, vertical = 9.dp)
+                        Row(
+                            Modifier.clip(RoundedCornerShape(12.dp)).background(Brand.Ink.copy(alpha = 0.94f))
+                                .padding(start = 16.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Text(toastMsg, color = Color.White, fontSize = 12.5.sp)
+                            if (actionLabel != null) {
+                                Box(
+                                    Modifier.clip(RoundedCornerShape(8.dp))
+                                        .background(Color.White.copy(alpha = 0.14f))
+                                        .clickable {
+                                            val action = state.toastAction
+                                            state.clearToast()
+                                            action?.invoke()
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                ) {
+                                    Text(actionLabel, color = Color.White, fontSize = 12.sp)
+                                }
+                            }
                         }
                     }
                 }

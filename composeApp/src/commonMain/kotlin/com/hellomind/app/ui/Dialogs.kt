@@ -1,10 +1,10 @@
 package com.hellomind.app.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.hoverable
@@ -89,6 +89,11 @@ object TemplatePreviewCache {
     val showcaseLayout: MapLayout by lazy { MapLayoutEngine.layout(Templates.showcase()) }
 }
 
+/**
+ * Template card. A single click only hovers (previews the card with a slight lift); applying a
+ * template requires a double-click or the explicit "使用此模板" button so it can never happen by
+ * an accidental click. The button is always visible (touch devices have no hover).
+ */
 @Composable
 fun TemplateCard(template: TemplateInfo, modifier: Modifier = Modifier, onApply: () -> Unit) {
     val layout = remember(template.id) { TemplatePreviewCache.layoutOf(template) }
@@ -96,7 +101,10 @@ fun TemplateCard(template: TemplateInfo, modifier: Modifier = Modifier, onApply:
     val measurer = rememberTextMeasurer()
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val scale by animateFloatAsState(if (hovered) 1.02f else 1f, animationSpec = tween(170), label = "tplScale")
+    val scale by animateFloatAsState(
+        targetValue = if (hovered) 1.02f else 1f,
+        animationSpec = tween(140), label = "tplScale"
+    )
     SoftCard(
         modifier
             .graphicsLayer { scaleX = scale; scaleY = scale }
@@ -136,14 +144,21 @@ fun TemplateCard(template: TemplateInfo, modifier: Modifier = Modifier, onApply:
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             VSpace(8.dp)
-            Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp))
-                    .background(if (hovered) Brand.Indigo else Brand.Indigo.copy(alpha = 0.9f))
-                    .clickable { onApply() }
-                    .padding(vertical = 6.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("使用此模板", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                val btnShape = RoundedCornerShape(9.dp)
+                Box(
+                    Modifier
+                        .clip(btnShape)
+                        .background(if (hovered) Brand.Indigo else Brand.Indigo.copy(alpha = 0.10f))
+                        .clickable { onApply() }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        "使用此模板",
+                        fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold,
+                        color = if (hovered) Color.White else Brand.Indigo
+                    )
+                }
             }
         }
     }
@@ -182,7 +197,7 @@ fun TemplatePickerDialog(state: com.hellomind.app.state.EditorState, onPick: (Te
                 contentPadding = PaddingValues(bottom = 20.dp)
             ) {
                 items(Templates.all, key = { it.id }) { t ->
-                    TemplateCard(t, modifier = Modifier.fillMaxWidth()) { onPick(t) }
+                    TemplateCard(t, modifier = Modifier.fillMaxWidth(), onApply = { onPick(t) })
                 }
             }
         }
@@ -304,8 +319,10 @@ fun RenameDialog(state: com.hellomind.app.state.EditorState, onDismiss: () -> Un
         text = {
             SoftTextField(
                 value = draft, onValueChange = { draft = it }, placeholder = "导图名称",
-                requestFocusOnAppear = true, selectAllOnFocus = true,
-                modifier = Modifier.fillMaxWidth(), onEnter = {
+                modifier = Modifier.fillMaxWidth(),
+                requestFocusOnAppear = true,
+                selectAllOnFocus = true,
+                onEnter = {
                     state.setSheetTitle(draft)
                     onDismiss()
                 }
@@ -326,6 +343,7 @@ fun UnsavedChangesDialog(controller: AppController) {
     if (!controller.showUnsaved) return
     val title = controller.state.sheet.title.ifBlank { "未命名导图" }
     val confirmFocus = remember { FocusRequester() }
+    // Default focus on "保存": Enter confirms, Esc cancels (onDismissRequest).
     LaunchedEffect(Unit) {
         delay(60)
         runCatching { confirmFocus.requestFocus() }
@@ -342,14 +360,14 @@ fun UnsavedChangesDialog(controller: AppController) {
         },
         confirmButton = {
             TextButton(
+                onClick = { controller.saveUnsavedAndContinue() },
                 modifier = Modifier
                     .focusRequester(confirmFocus)
                     .onPreviewKeyEvent { e ->
                         if (e.type == KeyEventType.KeyDown && e.key == Key.Enter) {
                             controller.saveUnsavedAndContinue(); true
                         } else false
-                    },
-                onClick = { controller.saveUnsavedAndContinue() }
+                    }
             ) { Text("保存") }
         },
         dismissButton = {
@@ -371,8 +389,10 @@ fun RecoveryDialog(controller: AppController) {
         runCatching { confirmFocus.requestFocus() }
     }
     AlertDialog(
+        // Esc / click-outside must never silently throw away a recovered document: only the two
+        // explicit buttons decide its fate.
         onDismissRequest = { },
-        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+        properties = DialogProperties(dismissOnClickOutside = false, dismissOnBackPress = false),
         title = { Text("恢复未保存的编辑？", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
         text = {
             Text(
@@ -382,14 +402,14 @@ fun RecoveryDialog(controller: AppController) {
         },
         confirmButton = {
             TextButton(
+                onClick = { controller.acceptRecovery() },
                 modifier = Modifier
                     .focusRequester(confirmFocus)
                     .onPreviewKeyEvent { e ->
                         if (e.type == KeyEventType.KeyDown && e.key == Key.Enter) {
                             controller.acceptRecovery(); true
                         } else false
-                    },
-                onClick = { controller.acceptRecovery() }
+                    }
             ) { Text("恢复") }
         },
         dismissButton = { TextButton(onClick = { controller.discardRecovery() }) { Text("丢弃") } }
