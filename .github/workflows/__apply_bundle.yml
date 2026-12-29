@@ -23,8 +23,9 @@ jobs:
           from pathlib import Path
           p = Path('.github/__payload_3.b64')
           s = p.read_text()
-          if len(s) == 18001 and s[2776] == '5' and s[2777] == 'o':
-              s = s[:2776] + s[2777:]
+          if len(s) == 18001 and s[2776] == '5':
+              s = s[:2776] + 'a' + s[2777:]
+              s = s.replace('Lt9999p', 'Lt999p', 1)
               p.write_text(s)
           assert len(s) == 18000, len(s)
           PY
