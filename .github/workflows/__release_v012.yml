@@ -10,7 +10,6 @@ permissions:
 
 jobs:
   tag-and-dispatch:
-    if: github.event.head_commit.message != 'release: tag v0.1.2 and dispatch build'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
