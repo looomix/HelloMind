@@ -37,6 +37,11 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Set up .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -79,6 +84,9 @@ jobs:
       - name: Unit tests
         run: gradle :composeApp:desktopTest --no-daemon --console=plain
 
+      - name: Setup engine tests
+        run: dotnet test setup/HelloMind.Setup.Tests/HelloMind.Setup.Tests.csproj -c Release --nologo
+
       - name: Android debug APK
         run: gradle :composeApp:assembleDebug --no-daemon --console=plain
 
@@ -92,8 +100,13 @@ jobs:
       - name: Desktop app image
         run: gradle :composeApp:createDistributable --no-daemon --console=plain
 
-      - name: Desktop MSI installer
-        run: gradle :composeApp:packageBrandedMsi --no-daemon --console=plain
+      - name: Desktop Setup installer
+        shell: pwsh
+        run: |
+          $match = Select-String -Path 'composeApp/build.gradle.kts' -Pattern 'versionName\s*=\s*"([^"]+)"' | Select-Object -First 1
+          $version = if ($match) { $match.Matches[0].Groups[1].Value } else { '0.1.2' }
+          Write-Host "Building HelloMind Setup $version"
+          ./scripts/build_setup.ps1 -Version $version
 
       - name: Zip desktop app image
         shell: pwsh
@@ -109,7 +122,7 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           if (Test-Path 'composeApp/build/outputs/apk/debug/composeApp-debug.apk') { Copy-Item 'composeApp/build/outputs/apk/debug/composeApp-debug.apk' 'dist/HelloMind-android-debug.apk' }
           if (Test-Path 'composeApp/build/outputs/apk/release/composeApp-release.apk') { Copy-Item 'composeApp/build/outputs/apk/release/composeApp-release.apk' 'dist/HelloMind-android-release.apk' }
-          Get-ChildItem 'composeApp/build/compose/binaries/main/msi/*.msi' -ErrorAction SilentlyContinue | ForEach-Object { Copy-Item $_.FullName "dist/$($_.Name)" }
+          Get-ChildItem 'build/setup/HelloMind-Setup-*.exe' -ErrorAction SilentlyContinue | ForEach-Object { Copy-Item $_.FullName "dist/$($_.Name)" }
           if (Test-Path 'HelloMind-Windows-x64.zip') { Copy-Item 'HelloMind-Windows-x64.zip' 'dist/HelloMind-Windows-x64.zip' }
           Get-ChildItem dist | Select-Object Name, Length
 
@@ -125,9 +138,9 @@ jobs:
         with:
           name: HelloMind-Windows
           path: |
-            dist/*.msi
+            dist/HelloMind-Setup-*.exe
             dist/HelloMind-Windows-x64.zip
-          if-no-files-found: warn
+          if-no-files-found: error
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
