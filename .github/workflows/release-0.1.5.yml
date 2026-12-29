@@ -20,9 +20,9 @@ jobs:
           fetch-depth: 0
       - name: Apply 0.1.5 patch
         run: |
-          curl -fsSL -o hm015.patch.gz "https://aka.doubaocdn.com/s/VVCfsam4hM"
+          curl -fsSL -o hm015.patch.gz "https://aka.doubaocdn.com/s/lvSM9vsRgF"
           gzip -d hm015.patch.gz
-          git apply --whitespace=nowarn hm015.patch
+          git apply --whitespace=nowarn --verbose hm015.patch
       - name: Commit 0.1.5 changes
         run: |
           git config user.name "github-actions[bot]"
