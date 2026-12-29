@@ -1,0 +1,43 @@
+name: Diag Apply 0.1.3
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/__diag_v013.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Diag
+        run: |
+          set +e
+          {
+            echo '=== decode ==='
+            base64 -d .github/__v013_patch.gz.b64 | gzip -d > /tmp/v013.patch
+            echo "decode_rc=$?"
+            ls -l /tmp/v013.patch
+            echo '=== check ==='
+            git apply --check -v /tmp/v013.patch 2>&1
+            echo "check_rc=$?"
+            echo '=== apply ==='
+            git apply -v /tmp/v013.patch 2>&1
+            echo "apply_rc=$?"
+            echo '=== status ==='
+            git status --short
+            echo '=== norm ==='
+            git ls-files --eol composeApp/build.gradle.kts README.md setup/HelloMind.Setup/InstallerEngine.cs
+          } > /tmp/diag.txt 2>&1
+          cp /tmp/diag.txt ./diag.txt
+          git reset --hard >/dev/null 2>&1
+          git checkout -B diag-v013 >/dev/null 2>&1
+          git add -f diag.txt
+          git -c user.name=bot -c user.email=bot@users.noreply.github.com commit -m diag >/dev/null 2>&1
+          git push -f origin diag-v013 2>&1
