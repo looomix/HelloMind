@@ -1,0 +1,254 @@
+debug	Build branded MSI with full console log	﻿2026-12-29T03:01:50.4293599Z ##[group]Run $ErrorActionPreference = 'Continue'
+debug	Build branded MSI with full console log	2026-12-29T03:01:50.4294352Z ^[[36;1m$ErrorActionPreference = 'Continue'^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:01:50.4295353Z ^[[36;1mgradle :composeApp:createDistributable :composeApp:packageBrandedMsi --stacktrace --console=plain 2>&1 | Tee-Object -FilePath msi-debug.log^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:01:50.4296255Z ^[[36;1m"EXIT_CODE=$LASTEXITCODE" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:01:50.4296759Z ^[[36;1mexit $LASTEXITCODE^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:01:50.4369260Z shell: C:\Program Files\PowerShell\7\pwsh.EXE -command ". '{0}'"
+debug	Build branded MSI with full console log	2026-12-29T03:01:50.4369646Z env:
+debug	Build branded MSI with full console log	2026-12-29T03:01:50.4369949Z   pythonLocation: C:\hostedtoolcache\windows\Python\3.12.10\x64
+debug	Build branded MSI with full console log	2026-12-29T03:01:50.4370461Z   PKG_CONFIG_PATH: C:\hostedtoolcache\windows\Python\3.12.10\x64/lib/pkgconfig
+debug	Build branded MSI with full console log	2026-12-29T03:01:50.4370977Z   Python_ROOT_DIR: C:\hostedtoolcache\windows\Python\3.12.10\x64
+debug	Build branded MSI with full console log	2026-12-29T03:01:50.4371425Z   Python2_ROOT_DIR: C:\hostedtoolcache\windows\Python\3.12.10\x64
+debug	Build branded MSI with full console log	2026-12-29T03:01:50.4371914Z   Python3_ROOT_DIR: C:\hostedtoolcache\windows\Python\3.12.10\x64
+debug	Build branded MSI with full console log	2026-12-29T03:01:50.4372615Z   JAVA_HOME: C:\hostedtoolcache\windows\Java_Temurin-Hotspot_jdk\17.0.21-100000002\x64
+debug	Build branded MSI with full console log	2026-12-29T03:01:50.4373492Z   JAVA_HOME_17_X64: C:\hostedtoolcache\windows\Java_Temurin-Hotspot_jdk\17.0.21-100000002\x64
+debug	Build branded MSI with full console log	2026-12-29T03:01:50.4374007Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+debug	Build branded MSI with full console log	2026-12-29T03:01:50.4374335Z   GRADLE_USER_HOME: D:\a\.gradle
+debug	Build branded MSI with full console log	2026-12-29T03:01:50.4374620Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+debug	Build branded MSI with full console log	2026-12-29T03:01:50.4374950Z   GRADLE_BUILD_ACTION_CACHE_RESTORED: true
+debug	Build branded MSI with full console log	2026-12-29T03:01:50.4375428Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+debug	Build branded MSI with full console log	2026-12-29T03:01:50.4375946Z   DEVELOCITY_INJECTION_CUSTOM_VALUE: gradle-actions
+debug	Build branded MSI with full console log	2026-12-29T03:01:50.4376289Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+debug	Build branded MSI with full console log	2026-12-29T03:01:50.4376583Z ##[endgroup]
+debug	Build branded MSI with full console log	2026-12-29T03:01:52.1268740Z Starting a Gradle Daemon (subsequent builds will be faster)
+debug	Build branded MSI with full console log	2026-12-29T03:02:06.4154027Z 
+debug	Build branded MSI with full console log	2026-12-29T03:02:06.4179141Z > Configure project :composeApp
+debug	Build branded MSI with full console log	2026-12-29T03:02:06.4186279Z w: The 'org.jetbrains.kotlin.multiplatform' plugin deprecated compatibility with Android Gradle plugin: 'com.android.application'
+debug	Build branded MSI with full console log	2026-12-29T03:02:06.4246333Z The 'org.jetbrains.kotlin.multiplatform' plugin is not compatible with 'com.android.application' starting with Android Gradle Plugin 9.0.0.
+debug	Build branded MSI with full console log	2026-12-29T03:02:06.4250869Z 
+debug	Build branded MSI with full console log	2026-12-29T03:02:06.4255338Z Please change the structure of the your project and move the usage of 'com.android.application' into a separate subproject. The new subproject should add a dependency on this KMP subproject.
+debug	Build branded MSI with full console log	2026-12-29T03:02:06.4260203Z 
+debug	Build branded MSI with full console log	2026-12-29T03:02:06.4265593Z Read more: https://kotl.in/kmp-project-structure-migration
+debug	Build branded MSI with full console log	2026-12-29T03:02:06.4274907Z Solution: Please update your project to AGP 9.0 or newer (see https://kotl.in/agp9-blog), change the structure of your project and move the usage of 'com.android.application' into a separate subproject.
+debug	Build branded MSI with full console log	2026-12-29T03:02:06.4280307Z See https://kotl.in/gradle/agp-new-kmp for more details.
+debug	Build branded MSI with full console log	2026-12-29T03:02:06.4281453Z 
+debug	Build branded MSI with full console log	2026-12-29T03:02:09.0182021Z 
+debug	Build branded MSI with full console log	2026-12-29T03:02:09.0189638Z > Task :downloadWix
+debug	Build branded MSI with full console log	2026-12-29T03:02:09.0191878Z Download https://github.com/wixtoolset/wix3/releases/download/wix3112rtm/wix311-binaries.zip
+debug	Build branded MSI with full console log	2026-12-29T03:02:37.1122856Z 
+debug	Build branded MSI with full console log	2026-12-29T03:02:37.1128759Z > Task :composeApp:checkRuntime
+debug	Build branded MSI with full console log	2026-12-29T03:02:38.1139462Z > Task :composeApp:checkRuntime FROM-CACHE
+debug	Build branded MSI with full console log	2026-12-29T03:02:39.3114142Z > Task :unzipWix
+debug	Build branded MSI with full console log	2026-12-29T03:02:43.3202468Z > Task :composeApp:createRuntimeImage
+debug	Build branded MSI with full console log	2026-12-29T03:02:43.5218592Z > Task :composeApp:checkDesktopMainComposeLibrariesCompatibility
+debug	Build branded MSI with full console log	2026-12-29T03:02:43.8192300Z > Task :composeApp:kmpPartiallyResolvedDependenciesChecker
+debug	Build branded MSI with full console log	2026-12-29T03:02:43.8214262Z > Task :composeApp:checkKotlinGradlePluginConfigurationErrors SKIPPED
+debug	Build branded MSI with full console log	2026-12-29T03:02:43.8227575Z > Task :composeApp:convertXmlValueResourcesForCommonMain NO-SOURCE
+debug	Build branded MSI with full console log	2026-12-29T03:02:43.8245789Z > Task :composeApp:copyNonXmlValueResourcesForCommonMain NO-SOURCE
+debug	Build branded MSI with full console log	2026-12-29T03:02:43.8353445Z > Task :composeApp:prepareComposeResourcesTaskForCommonMain NO-SOURCE
+debug	Build branded MSI with full console log	2026-12-29T03:02:43.8354415Z > Task :composeApp:generateResourceAccessorsForCommonMain SKIPPED
+debug	Build branded MSI with full console log	2026-12-29T03:02:43.8355339Z > Task :composeApp:convertXmlValueResourcesForDesktopMain NO-SOURCE
+debug	Build branded MSI with full console log	2026-12-29T03:02:43.8367221Z > Task :composeApp:copyNonXmlValueResourcesForDesktopMain NO-SOURCE
+debug	Build branded MSI with full console log	2026-12-29T03:02:43.8375137Z > Task :composeApp:prepareComposeResourcesTaskForDesktopMain NO-SOURCE
+debug	Build branded MSI with full console log	2026-12-29T03:02:43.8433845Z > Task :composeApp:generateResourceAccessorsForDesktopMain SKIPPED
+debug	Build branded MSI with full console log	2026-12-29T03:02:43.8464779Z > Task :composeApp:generateActualResourceCollectorsForDesktopMain SKIPPED
+debug	Build branded MSI with full console log	2026-12-29T03:02:43.8467359Z > Task :composeApp:generateComposeResClass SKIPPED
+debug	Build branded MSI with full console log	2026-12-29T03:02:43.8480479Z > Task :composeApp:generateExpectResourceCollectorsForCommonMain SKIPPED
+debug	Build branded MSI with full console log	2026-12-29T03:02:44.3271537Z > Task :composeApp:compileKotlinDesktop FROM-CACHE
+debug	Build branded MSI with full console log	2026-12-29T03:02:44.4135878Z > Task :composeApp:compileDesktopMainJava NO-SOURCE
+debug	Build branded MSI with full console log	2026-12-29T03:02:44.4140444Z > Task :composeApp:assembleDesktopMainResources
+debug	Build branded MSI with full console log	2026-12-29T03:02:44.4142652Z > Task :composeApp:desktopProcessResources
+debug	Build branded MSI with full console log	2026-12-29T03:02:44.4149906Z > Task :composeApp:processDesktopMainResources SKIPPED
+debug	Build branded MSI with full console log	2026-12-29T03:02:44.4151523Z > Task :composeApp:desktopMainClasses
+debug	Build branded MSI with full console log	2026-12-29T03:02:44.6234923Z > Task :composeApp:desktopJar
+debug	Build branded MSI with full console log	2026-12-29T03:02:44.6295047Z > Task :composeApp:prepareAppResources NO-SOURCE
+debug	Build branded MSI with full console log	2026-12-29T03:02:44.6296449Z > Task :composeApp:unpackDefaultComposeDesktopJvmApplicationResources
+debug	Build branded MSI with full console log	2026-12-29T03:02:46.2219458Z 
+debug	Build branded MSI with full console log	2026-12-29T03:02:46.2236274Z > Task :composeApp:createDistributable
+debug	Build branded MSI with full console log	2026-12-29T03:02:46.2239165Z The distribution is written to D:\a\HelloMind\HelloMind\composeApp\build\compose\binaries\main\app
+debug	Build branded MSI with full console log	2026-12-29T03:02:46.6208189Z 
+debug	Build branded MSI with full console log	2026-12-29T03:02:46.6211138Z > Task :composeApp:generateInstallerArtwork
+debug	Build branded MSI with full console log	2026-12-29T03:02:46.6212803Z installer artwork generated: D:\a\HelloMind\HelloMind\composeApp\build\installer\resources\dialog.bmp, D:\a\HelloMind\HelloMind\composeApp\build\installer\resources\banner.bmp
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.5163889Z 
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.7804584Z ^[[31;1mjava.io.IOException: Command [light.exe, -nologo, -spdb, -ext, WixUtilExtension, -out, D:\a\HelloMind\HelloMind\composeApp\build\compose\binaries\main\msi\HelloMind-0.1.1.msi, -ext, WixUIExtension, -b, C:\Users\RUNNER~1\AppData\Local\Temp\jdk.jpackage6984774526741035194\config, -sice:ICE27, -sice:ICE91, -loc, C:\Users\RUNNER~1\AppData\Local\Temp\jdk.jpackage6984774526741035194\config\MsiInstallerStrings_en.wxl, -cultures:en-us, C:\Users\RUNNER~1\AppData\Local\Temp\jdk.jpackage6984774526741035194\wixobj\main.wixobj, C:\Users\RUNNER~1\AppData\Local\Temp\jdk.jpackage6984774526741035194\wixobj\bundle.wixobj, C:\Users\RUNNER~1\AppData\Local\Temp\jdk.jpackage6984774526741035194\wixobj\ui.wixobj, C:\Users\RUNNER~1\AppData\Local\Temp\jdk.jpackage6984774526741035194\wixobj\InstallDirNotEmptyDlg.wixobj] in C:\Users\RUNNER~1\AppData\Local\Temp\jdk.jpackage6984774526741035194\images\win-msi.image\HelloMind exited with 311 code^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.7810927Z > Task :composeApp:packageBrandedMsi FAILED
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.7811857Z gradle/actions: Writing build results to D:\a\_temp\.gradle-actions\build-results\msi-1798513316982.json
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.7812555Z 
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.7813236Z [Incubating] Problems report is available at: file:///D:/a/HelloMind/HelloMind/build/reports/problems/problems-report.html
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.7822436Z ^[[31;1m^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.7828982Z ^[[31;1mFAILURE: Build failed with an exception.^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.7835436Z ^[[31;1m^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.7849614Z ^[[31;1m* What went wrong:^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.7856230Z ^[[31;1mExecution failed for task ':composeApp:packageBrandedMsi'.^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.7862740Z ^[[31;1m> Process 'command 'C:\hostedtoolcache\windows\Java_Temurin-Hotspot_jdk\17.0.21-100000002\x64\bin\jpackage.exe'' finished with non-zero exit value 1^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.7868497Z ^[[31;1m^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.7874972Z ^[[31;1m* Try:^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.7882171Z ^[[31;1m> Run with --info or --debug option to get more log output.^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.7888635Z ^[[31;1m> Run with --scan to get full insights.^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.7895117Z ^[[31;1m> Get more help at https://help.gradle.org.^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.7901207Z ^[[31;1m^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.7906584Z ^[[31;1m* Exception is:^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.7916303Z ^[[31;1morg.gradle.api.tasks.TaskExecutionException: Execution failed for task ':composeApp:packageBrandedMsi'.^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.7923827Z ^[[31;1m	at org.gradle.api.internal.tasks.execution.ExecuteActionsTaskExecuter.lambda$executeIfValid$1(ExecuteActionsTaskExecuter.java:130)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.7929144Z ^[[31;1m	at org.gradle.internal.Try$Failure.ifSuccessfulOrElse(Try.java:293)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.7934767Z ^[[31;1m	at org.gradle.api.internal.tasks.execution.ExecuteActionsTaskExecuter.executeIfValid(ExecuteActionsTaskExecuter.java:128)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.7940844Z ^[[31;1m	at org.gradle.api.internal.tasks.execution.ExecuteActionsTaskExecuter.execute(ExecuteActionsTaskExecuter.java:116)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.7946481Z ^[[31;1m	at org.gradle.api.internal.tasks.execution.ProblemsTaskPathTrackingTaskExecuter.execute(ProblemsTaskPathTrackingTaskExecuter.java:41)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.7951866Z ^[[31;1m	at org.gradle.api.internal.tasks.execution.FinalizePropertiesTaskExecuter.execute(FinalizePropertiesTaskExecuter.java:46)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.7957975Z ^[[31;1m	at org.gradle.api.internal.tasks.execution.ResolveTaskExecutionModeExecuter.execute(ResolveTaskExecutionModeExecuter.java:51)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.7963335Z ^[[31;1m	at org.gradle.api.internal.tasks.execution.SkipTaskWithNoActionsExecuter.execute(SkipTaskWithNoActionsExecuter.java:57)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.7968860Z ^[[31;1m	at org.gradle.api.internal.tasks.execution.SkipOnlyIfTaskExecuter.execute(SkipOnlyIfTaskExecuter.java:74)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.7974270Z ^[[31;1m	at org.gradle.api.internal.tasks.execution.CatchExceptionTaskExecuter.execute(CatchExceptionTaskExecuter.java:36)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.7979972Z ^[[31;1m	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.executeTask(EventFiringTaskExecuter.java:77)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.7985305Z ^[[31;1m	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.call(EventFiringTaskExecuter.java:55)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.7991082Z ^[[31;1m	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.call(EventFiringTaskExecuter.java:52)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.7996968Z ^[[31;1m	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:210)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8002536Z ^[[31;1m	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:205)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8007845Z ^[[31;1m	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:67)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8013368Z ^[[31;1m	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:60)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8023824Z ^[[31;1m	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:167)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8045266Z ^[[31;1m	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:60)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8078078Z ^[[31;1m	at org.gradle.internal.operations.DefaultBuildOperationRunner.call(DefaultBuildOperationRunner.java:54)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8080226Z ^[[31;1m	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter.execute(EventFiringTaskExecuter.java:52)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8089779Z ^[[31;1m	at org.gradle.execution.plan.LocalTaskNodeExecutor.execute(LocalTaskNodeExecutor.java:42)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8357224Z ^[[31;1m	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$InvokeNodeExecutorsAction.execute(DefaultTaskExecutionGraph.java:331)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8365021Z ^[[31;1m	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$InvokeNodeExecutorsAction.execute(DefaultTaskExecutionGraph.java:318)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8377150Z ^[[31;1m	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$BuildOperationAwareExecutionAction.lambda$execute$0(DefaultTaskExecutionGraph.java:314)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8380819Z ^[[31;1m	at org.gradle.internal.operations.CurrentBuildOperationRef.with(CurrentBuildOperationRef.java:85)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8391390Z ^[[31;1m	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$BuildOperationAwareExecutionAction.execute(DefaultTaskExecutionGraph.java:314)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8394392Z ^[[31;1m	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$BuildOperationAwareExecutionAction.execute(DefaultTaskExecutionGraph.java:303)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8401065Z ^[[31;1m	at org.gradle.execution.plan.DefaultPlanExecutor$ExecutorWorker.execute(DefaultPlanExecutor.java:459)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8408590Z ^[[31;1m	at org.gradle.execution.plan.DefaultPlanExecutor$ExecutorWorker.run(DefaultPlanExecutor.java:376)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8414715Z ^[[31;1m	at org.gradle.internal.concurrent.ExecutorPolicy$CatchAndRecordFailures.onExecute(ExecutorPolicy.java:64)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8420821Z ^[[31;1m	at org.gradle.internal.concurrent.AbstractManagedExecutor$1.run(AbstractManagedExecutor.java:48)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8428118Z ^[[31;1mCaused by: org.gradle.process.internal.ExecException: Process 'command 'C:\hostedtoolcache\windows\Java_Temurin-Hotspot_jdk\17.0.21-100000002\x64\bin\jpackage.exe'' finished with non-zero exit value 1^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8433817Z ^[[31;1m	at org.gradle.process.internal.DefaultExecHandle$ExecResultImpl.assertNormalExitValue(DefaultExecHandle.java:442)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8439715Z ^[[31;1m	at org.gradle.process.internal.DefaultExecAction.execute(DefaultExecAction.java:49)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8445787Z ^[[31;1m	at org.gradle.api.tasks.AbstractExecTask.exec(AbstractExecTask.java:72)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8452292Z ^[[31;1m	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8458708Z ^[[31;1m	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8465219Z ^[[31;1m	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8471631Z ^[[31;1m	at org.gradle.internal.reflect.JavaMethod.invoke(JavaMethod.java:125)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8478199Z ^[[31;1m	at org.gradle.api.internal.project.taskfactory.StandardTaskAction.doExecute(StandardTaskAction.java:58)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8484235Z ^[[31;1m	at org.gradle.api.internal.project.taskfactory.StandardTaskAction.execute(StandardTaskAction.java:51)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8490798Z ^[[31;1m	at org.gradle.api.internal.project.taskfactory.StandardTaskAction.execute(StandardTaskAction.java:29)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8496667Z ^[[31;1m	at org.gradle.api.internal.tasks.execution.TaskExecution$3.run(TaskExecution.java:244)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8502949Z ^[[31;1m	at org.gradle.internal.operations.DefaultBuildOperationRunner$1.execute(DefaultBuildOperationRunner.java:30)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8509704Z ^[[31;1m	at org.gradle.internal.operations.DefaultBuildOperationRunner$1.execute(DefaultBuildOperationRunner.java:27)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8515562Z ^[[31;1m	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:67)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8521739Z ^[[31;1m	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:60)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8529537Z ^[[31;1m	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:167)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8536059Z ^[[31;1m	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:60)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8542295Z ^[[31;1m	at org.gradle.internal.operations.DefaultBuildOperationRunner.run(DefaultBuildOperationRunner.java:48)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8549321Z ^[[31;1m	at org.gradle.api.internal.tasks.execution.TaskExecution.executeAction(TaskExecution.java:229)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8555877Z ^[[31;1m	at org.gradle.api.internal.tasks.execution.TaskExecution.executeActions(TaskExecution.java:212)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8562382Z ^[[31;1m	at org.gradle.api.internal.tasks.execution.TaskExecution.executeWithPreviousOutputFiles(TaskExecution.java:195)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8568703Z ^[[31;1m	at org.gradle.api.internal.tasks.execution.TaskExecution.execute(TaskExecution.java:162)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8574753Z ^[[31;1m	at org.gradle.internal.execution.steps.ExecuteStep.executeInternal(ExecuteStep.java:105)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8580800Z ^[[31;1m	at org.gradle.internal.execution.steps.ExecuteStep.access$000(ExecuteStep.java:44)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8587895Z ^[[31;1m	at org.gradle.internal.execution.steps.ExecuteStep$1.call(ExecuteStep.java:59)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8595317Z ^[[31;1m	at org.gradle.internal.execution.steps.ExecuteStep$1.call(ExecuteStep.java:56)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8601987Z ^[[31;1m	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:210)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8608701Z ^[[31;1m	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:205)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8614534Z ^[[31;1m	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:67)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8620688Z ^[[31;1m	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:60)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8626773Z ^[[31;1m	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:167)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8633414Z ^[[31;1m	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:60)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8639617Z ^[[31;1m	at org.gradle.internal.operations.DefaultBuildOperationRunner.call(DefaultBuildOperationRunner.java:54)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8645475Z ^[[31;1m	at org.gradle.internal.execution.steps.ExecuteStep.execute(ExecuteStep.java:56)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8652036Z ^[[31;1m	at org.gradle.internal.execution.steps.ExecuteStep.execute(ExecuteStep.java:44)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8658208Z ^[[31;1m	at org.gradle.internal.execution.steps.CancelExecutionStep.execute(CancelExecutionStep.java:42)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8664414Z ^[[31;1m	at org.gradle.internal.execution.steps.TimeoutStep.executeWithoutTimeout(TimeoutStep.java:75)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8670953Z ^[[31;1m	at org.gradle.internal.execution.steps.TimeoutStep.execute(TimeoutStep.java:55)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8677312Z ^[[31;1m	at org.gradle.internal.execution.steps.PreCreateOutputParentsStep.execute(PreCreateOutputParentsStep.java:50)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8683394Z ^[[31;1m	at org.gradle.internal.execution.steps.PreCreateOutputParentsStep.execute(PreCreateOutputParentsStep.java:28)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8691015Z ^[[31;1m	at org.gradle.internal.execution.steps.RemovePreviousOutputsStep.execute(RemovePreviousOutputsStep.java:67)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8697176Z ^[[31;1m	at org.gradle.internal.execution.steps.RemovePreviousOutputsStep.execute(RemovePreviousOutputsStep.java:37)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8703328Z ^[[31;1m	at org.gradle.internal.execution.steps.BroadcastChangingOutputsStep.execute(BroadcastChangingOutputsStep.java:61)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8709724Z ^[[31;1m	at org.gradle.internal.execution.steps.BroadcastChangingOutputsStep.execute(BroadcastChangingOutputsStep.java:26)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8716246Z ^[[31;1m	at org.gradle.internal.execution.steps.CaptureOutputsAfterExecutionStep.execute(CaptureOutputsAfterExecutionStep.java:69)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8722877Z ^[[31;1m	at org.gradle.internal.execution.steps.CaptureOutputsAfterExecutionStep.execute(CaptureOutputsAfterExecutionStep.java:46)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8728988Z ^[[31;1m	at org.gradle.internal.execution.steps.ResolveInputChangesStep.execute(ResolveInputChangesStep.java:40)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8735936Z ^[[31;1m	at org.gradle.internal.execution.steps.ResolveInputChangesStep.execute(ResolveInputChangesStep.java:29)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8742634Z ^[[31;1m	at org.gradle.internal.execution.steps.BuildCacheStep.executeWithoutCache(BuildCacheStep.java:189)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8750800Z ^[[31;1m	at org.gradle.internal.execution.steps.BuildCacheStep.lambda$execute$1(BuildCacheStep.java:75)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8757992Z ^[[31;1m	at org.gradle.internal.Either$Right.fold(Either.java:175)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8765903Z ^[[31;1m	at org.gradle.internal.execution.caching.CachingState.fold(CachingState.java:62)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8771800Z ^[[31;1m	at org.gradle.internal.execution.steps.BuildCacheStep.execute(BuildCacheStep.java:73)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8776993Z ^[[31;1m	at org.gradle.internal.execution.steps.BuildCacheStep.execute(BuildCacheStep.java:48)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8781852Z ^[[31;1m	at org.gradle.internal.execution.steps.StoreExecutionStateStep.execute(StoreExecutionStateStep.java:46)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8786738Z ^[[31;1m	at org.gradle.internal.execution.steps.StoreExecutionStateStep.execute(StoreExecutionStateStep.java:35)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8791394Z ^[[31;1m	at org.gradle.internal.execution.steps.SkipUpToDateStep.executeBecause(SkipUpToDateStep.java:75)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8796412Z ^[[31;1m	at org.gradle.internal.execution.steps.SkipUpToDateStep.lambda$execute$2(SkipUpToDateStep.java:53)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8801054Z ^[[31;1m	at org.gradle.internal.execution.steps.SkipUpToDateStep.execute(SkipUpToDateStep.java:53)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8805771Z ^[[31;1m	at org.gradle.internal.execution.steps.SkipUpToDateStep.execute(SkipUpToDateStep.java:35)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8811067Z ^[[31;1m	at org.gradle.internal.execution.steps.legacy.MarkSnapshottingInputsFinishedStep.execute(MarkSnapshottingInputsFinishedStep.java:37)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8816051Z ^[[31;1m	at org.gradle.internal.execution.steps.legacy.MarkSnapshottingInputsFinishedStep.execute(MarkSnapshottingInputsFinishedStep.java:27)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8820813Z ^[[31;1m	at org.gradle.internal.execution.steps.ResolveIncrementalCachingStateStep.executeDelegate(ResolveIncrementalCachingStateStep.java:49)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8825548Z ^[[31;1m	at org.gradle.internal.execution.steps.ResolveIncrementalCachingStateStep.executeDelegate(ResolveIncrementalCachingStateStep.java:27)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8830582Z ^[[31;1m	at org.gradle.internal.execution.steps.AbstractResolveCachingStateStep.execute(AbstractResolveCachingStateStep.java:71)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8835708Z ^[[31;1m	at org.gradle.internal.execution.steps.AbstractResolveCachingStateStep.execute(AbstractResolveCachingStateStep.java:39)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8840328Z ^[[31;1m	at org.gradle.internal.execution.steps.ResolveChangesStep.execute(ResolveChangesStep.java:65)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8848393Z ^[[31;1m	at org.gradle.internal.execution.steps.ResolveChangesStep.execute(ResolveChangesStep.java:36)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8853614Z ^[[31;1m	at org.gradle.internal.execution.steps.ValidateStep.execute(ValidateStep.java:107)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8858828Z ^[[31;1m	at org.gradle.internal.execution.steps.ValidateStep.execute(ValidateStep.java:56)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8864202Z ^[[31;1m	at org.gradle.internal.execution.steps.AbstractCaptureStateBeforeExecutionStep.execute(AbstractCaptureStateBeforeExecutionStep.java:64)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8869929Z ^[[31;1m	at org.gradle.internal.execution.steps.AbstractCaptureStateBeforeExecutionStep.execute(AbstractCaptureStateBeforeExecutionStep.java:43)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8875010Z ^[[31;1m	at org.gradle.internal.execution.steps.AbstractSkipEmptyWorkStep.executeWithNonEmptySources(AbstractSkipEmptyWorkStep.java:125)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8880100Z ^[[31;1m	at org.gradle.internal.execution.steps.AbstractSkipEmptyWorkStep.execute(AbstractSkipEmptyWorkStep.java:56)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8885867Z ^[[31;1m	at org.gradle.internal.execution.steps.AbstractSkipEmptyWorkStep.execute(AbstractSkipEmptyWorkStep.java:36)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8891134Z ^[[31;1m	at org.gradle.internal.execution.steps.legacy.MarkSnapshottingInputsStartedStep.execute(MarkSnapshottingInputsStartedStep.java:38)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8896073Z ^[[31;1m	at org.gradle.internal.execution.steps.LoadPreviousExecutionStateStep.execute(LoadPreviousExecutionStateStep.java:36)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8901086Z ^[[31;1m	at org.gradle.internal.execution.steps.LoadPreviousExecutionStateStep.execute(LoadPreviousExecutionStateStep.java:23)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8906325Z ^[[31;1m	at org.gradle.internal.execution.steps.HandleStaleOutputsStep.execute(HandleStaleOutputsStep.java:75)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8911501Z ^[[31;1m	at org.gradle.internal.execution.steps.HandleStaleOutputsStep.execute(HandleStaleOutputsStep.java:41)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8916645Z ^[[31;1m	at org.gradle.internal.execution.steps.AssignMutableWorkspaceStep.lambda$execute$0(AssignMutableWorkspaceStep.java:35)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8921662Z ^[[31;1m	at org.gradle.api.internal.tasks.execution.TaskExecution$4.withWorkspace(TaskExecution.java:289)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8927160Z ^[[31;1m	at org.gradle.internal.execution.steps.AssignMutableWorkspaceStep.execute(AssignMutableWorkspaceStep.java:31)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8932701Z ^[[31;1m	at org.gradle.internal.execution.steps.AssignMutableWorkspaceStep.execute(AssignMutableWorkspaceStep.java:22)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8937893Z ^[[31;1m	at org.gradle.internal.execution.steps.ChoosePipelineStep.execute(ChoosePipelineStep.java:40)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8942901Z ^[[31;1m	at org.gradle.internal.execution.steps.ChoosePipelineStep.execute(ChoosePipelineStep.java:23)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8948605Z ^[[31;1m	at org.gradle.internal.execution.steps.ExecuteWorkBuildOperationFiringStep.lambda$execute$2(ExecuteWorkBuildOperationFiringStep.java:67)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8953957Z ^[[31;1m	at org.gradle.internal.execution.steps.ExecuteWorkBuildOperationFiringStep.execute(ExecuteWorkBuildOperationFiringStep.java:67)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8959078Z ^[[31;1m	at org.gradle.internal.execution.steps.ExecuteWorkBuildOperationFiringStep.execute(ExecuteWorkBuildOperationFiringStep.java:39)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8964048Z ^[[31;1m	at org.gradle.internal.execution.steps.IdentityCacheStep.execute(IdentityCacheStep.java:46)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8969095Z ^[[31;1m	at org.gradle.internal.execution.steps.IdentityCacheStep.execute(IdentityCacheStep.java:34)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8974355Z ^[[31;1m	at org.gradle.internal.execution.steps.IdentifyStep.execute(IdentifyStep.java:48)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8979383Z ^[[31;1m	at org.gradle.internal.execution.steps.IdentifyStep.execute(IdentifyStep.java:35)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8984732Z ^[[31;1m	at org.gradle.internal.execution.impl.DefaultExecutionEngine$1.execute(DefaultExecutionEngine.java:64)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8989979Z ^[[31;1m	at org.gradle.api.internal.tasks.execution.ExecuteActionsTaskExecuter.executeIfValid(ExecuteActionsTaskExecuter.java:127)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.8995251Z ^[[31;1m	at org.gradle.api.internal.tasks.execution.ExecuteActionsTaskExecuter.execute(ExecuteActionsTaskExecuter.java:116)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.9000392Z ^[[31;1m	at org.gradle.api.internal.tasks.execution.ProblemsTaskPathTrackingTaskExecuter.execute(ProblemsTaskPathTrackingTaskExecuter.java:41)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.9007240Z ^[[31;1m	at org.gradle.api.internal.tasks.execution.FinalizePropertiesTaskExecuter.execute(FinalizePropertiesTaskExecuter.java:46)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.9014200Z ^[[31;1m	at org.gradle.api.internal.tasks.execution.ResolveTaskExecutionModeExecuter.execute(ResolveTaskExecutionModeExecuter.java:51)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.9019196Z ^[[31;1m	at org.gradle.api.internal.tasks.execution.SkipTaskWithNoActionsExecuter.execute(SkipTaskWithNoActionsExecuter.java:57)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.9024868Z ^[[31;1m	at org.gradle.api.internal.tasks.execution.SkipOnlyIfTaskExecuter.execute(SkipOnlyIfTaskExecuter.java:74)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.9030447Z ^[[31;1m	at org.gradle.api.internal.tasks.execution.CatchExceptionTaskExecuter.execute(CatchExceptionTaskExecuter.java:36)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.9035847Z ^[[31;1m	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.executeTask(EventFiringTaskExecuter.java:77)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.9041035Z ^[[31;1m	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.call(EventFiringTaskExecuter.java:55)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.9046779Z ^[[31;1m	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter$1.call(EventFiringTaskExecuter.java:52)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.9052394Z ^[[31;1m	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:210)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.9057647Z ^[[31;1m	at org.gradle.internal.operations.DefaultBuildOperationRunner$CallableBuildOperationWorker.execute(DefaultBuildOperationRunner.java:205)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.9063156Z ^[[31;1m	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:67)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.9068180Z ^[[31;1m	at org.gradle.internal.operations.DefaultBuildOperationRunner$2.execute(DefaultBuildOperationRunner.java:60)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.9073453Z ^[[31;1m	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:167)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.9078898Z ^[[31;1m	at org.gradle.internal.operations.DefaultBuildOperationRunner.execute(DefaultBuildOperationRunner.java:60)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.9084891Z ^[[31;1m	at org.gradle.internal.operations.DefaultBuildOperationRunner.call(DefaultBuildOperationRunner.java:54)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.9090311Z ^[[31;1m	at org.gradle.api.internal.tasks.execution.EventFiringTaskExecuter.execute(EventFiringTaskExecuter.java:52)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.9095638Z ^[[31;1m	at org.gradle.execution.plan.LocalTaskNodeExecutor.execute(LocalTaskNodeExecutor.java:42)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.9101217Z ^[[31;1m	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$InvokeNodeExecutorsAction.execute(DefaultTaskExecutionGraph.java:331)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.9107062Z ^[[31;1m	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$InvokeNodeExecutorsAction.execute(DefaultTaskExecutionGraph.java:318)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.9112472Z ^[[31;1m	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$BuildOperationAwareExecutionAction.lambda$execute$0(DefaultTaskExecutionGraph.java:314)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.9117293Z ^[[31;1m	at org.gradle.internal.operations.CurrentBuildOperationRef.with(CurrentBuildOperationRef.java:85)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.9122866Z ^[[31;1m	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$BuildOperationAwareExecutionAction.execute(DefaultTaskExecutionGraph.java:314)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.9128701Z ^[[31;1m	at org.gradle.execution.taskgraph.DefaultTaskExecutionGraph$BuildOperationAwareExecutionAction.execute(DefaultTaskExecutionGraph.java:303)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.9133579Z ^[[31;1m	at org.gradle.execution.plan.DefaultPlanExecutor$ExecutorWorker.execute(DefaultPlanExecutor.java:459)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.9138885Z ^[[31;1m	at org.gradle.execution.plan.DefaultPlanExecutor$ExecutorWorker.run(DefaultPlanExecutor.java:376)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.9144880Z ^[[31;1m	at org.gradle.internal.concurrent.ExecutorPolicy$CatchAndRecordFailures.onExecute(ExecutorPolicy.java:64)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.9149761Z ^[[31;1m	at org.gradle.internal.concurrent.AbstractManagedExecutor$1.run(AbstractManagedExecutor.java:48)^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.9154266Z ^[[31;1m^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.9159448Z ^[[31;1m^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.9167584Z ^[[31;1mBUILD FAILED in 1m 23s^[[0m
+debug	Build branded MSI with full console log	2026-12-29T03:03:14.9168169Z 14 actionable tasks: 12 executed, 2 from cache
+debug	Build branded MSI with full console log	2026-12-29T03:03:19.9640369Z ##[error]Process completed with exit code 1.
+exit=0 bytes=44553
