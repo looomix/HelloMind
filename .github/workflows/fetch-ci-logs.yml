@@ -22,7 +22,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          gh run view 52438289331 -R looomix/HelloMind --log-failed > failed-msi.log 2>&1
+          gh run view 52437616006 -R looomix/HelloMind --log-failed > failed-msi.log 2>&1
           echo "exit=$? bytes=$(wc -c < failed-msi.log)" >> failed-msi.log
           mkdir -p ci-debug
           cp failed-msi.log ci-debug/failed-msi.log
@@ -33,5 +33,5 @@ jobs:
           git config user.name 'HelloMind CI'
           git config user.email 'ci@hellomind.local'
           git add -f ci-debug/failed-msi.log
-          git commit -m 'chore: fetch failed MSI log' --allow-empty
+          git commit -m 'chore: fetch first MSI diagnostic log' --allow-empty
           git push -f origin HEAD:refs/heads/ci-msi-debug-log
