@@ -46,6 +46,10 @@ interface FileGate {
 @Composable
 expect fun rememberFileGate(): FileGate
 
+/** Renders the platform's file picker UI above the app (desktop: in-app Compose dialog; Android: no-op). */
+@Composable
+expect fun FileGateHost(gate: FileGate)
+
 /** Android: intercepts the system back button. Desktop: no-op. */
 @Composable
 expect fun PlatformBackHandler(enabled: Boolean, onBack: () -> Unit)

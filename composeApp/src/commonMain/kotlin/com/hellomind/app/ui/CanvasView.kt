@@ -53,8 +53,6 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.isCtrlPressed as pointerCtrlPressed
-import androidx.compose.ui.input.pointer.isMetaPressed as pointerMetaPressed
 import androidx.compose.ui.input.pointer.isShiftPressed as pointerShiftPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerHoverIcon
@@ -279,26 +277,25 @@ fun MindMapCanvas(
                         if (e.type == PointerEventType.Scroll) {
                             val ch = e.changes.firstOrNull() ?: continue
                             val mods = e.keyboardModifiers
-                            if (mods.pointerCtrlPressed || mods.pointerMetaPressed) {
-                                // Ctrl/Cmd + wheel (or trackpad pinch): zoom around the pointer.
-                                val dy = ch.scrollDelta.y.coerceIn(-6f, 6f)
-                                if (dy != 0f) {
-                                    // Scale proportional to the scroll amount so high-precision wheels
-                                    // and trackpads zoom smoothly instead of jumping several steps per tick.
-                                    val factor = 1.14f.pow(-dy)
-                                    if (factor > 1.001f || factor < 0.999f) {
-                                        zoomBy(factor, ch.position)
-                                        ch.consume()
-                                    }
+                            val sy = ch.scrollDelta.y
+                            val sx = ch.scrollDelta.x
+                            if (mods.pointerShiftPressed) {
+                                // Shift + wheel pans horizontally by one notch per tick.
+                                if (sy != 0f) {
+                                    vp.offset = Offset(vp.offset.x - sy * 64f, vp.offset.y)
+                                    ch.consume()
                                 }
-                            } else {
-                                // Plain wheel pans vertically; Shift + wheel pans horizontally.
-                                val sy = ch.scrollDelta.y
-                                val sx = ch.scrollDelta.x
-                                val panY = if (mods.pointerShiftPressed) 0f else sy
-                                val panX = if (mods.pointerShiftPressed) sy else sx
-                                if (panX != 0f || panY != 0f) {
-                                    vp.offset = Offset(vp.offset.x - panX * 64f, vp.offset.y - panY * 64f)
+                            } else if (sx != 0f && kotlin.math.abs(sx) > kotlin.math.abs(sy)) {
+                                // Trackpad horizontal swipe: keep it as a pan instead of a zoom.
+                                vp.offset = Offset(vp.offset.x - sx * 64f, vp.offset.y)
+                                ch.consume()
+                            } else if (sy != 0f) {
+                                // Plain wheel zooms around the pointer; Ctrl/Cmd + wheel does the same,
+                                // so the familiar shortcut still works. Drag or Shift+wheel pans.
+                                val dy = sy.coerceIn(-6f, 6f)
+                                val factor = 1.14f.pow(-dy)
+                                if (factor > 1.001f || factor < 0.999f) {
+                                    zoomBy(factor, ch.position)
                                     ch.consume()
                                 }
                             }
@@ -396,7 +393,7 @@ fun MindMapCanvas(
                 .padding(horizontal = 4.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            HoverTip(if (canZoomOut) "缩小（Ctrl+-）" else "已到最小缩放") {
+            HoverTip(if (canZoomOut) "缩小（滚轮向下 / Ctrl+-）" else "已到最小缩放") {
                 ToolButton("−", enabled = canZoomOut, onClick = {
                     zoomBy(0.85f, Offset(canvasSize.width / 2f, canvasSize.height / 2f))
                 })
@@ -409,7 +406,7 @@ fun MindMapCanvas(
                     modifier = Modifier.width(56.dp)
                 )
             }
-            HoverTip(if (canZoomIn) "放大（Ctrl+=）" else "已到最大缩放") {
+            HoverTip(if (canZoomIn) "放大（滚轮向上 / Ctrl+=）" else "已到最大缩放") {
                 ToolButton("＋", enabled = canZoomIn, onClick = {
                     zoomBy(1.18f, Offset(canvasSize.width / 2f, canvasSize.height / 2f))
                 })

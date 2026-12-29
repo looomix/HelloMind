@@ -12,7 +12,7 @@
 
 **HelloMind 是一款开源、免费、完全离线的思维导图软件。** 它用一套 Kotlin 代码同时构建 Windows 桌面端与 Android 端，布局引擎、渲染与文件编解码全部自研，不依赖任何第三方思维导图 SDK；没有账号体系、没有广告、没有任何网络请求，你的导图只属于你自己。
 
-> 当前版本：`v0.1.3`（与 HelloMind 界面同源的全新浅色安装/卸载向导，靛蓝 → 紫 → 珊瑚品牌色，支持自选目录、一键升级与旧版 MSI 自动迁移）· 协议：Apache-2.0
+> 当前版本：`v0.1.4`（鼠标滚轮直接缩放、系统现代文件选择器，与 HelloMind 界面同源的浅色安装/卸载向导）· 协议：Apache-2.0
 
 ## 界面预览
 
@@ -57,7 +57,7 @@
 - 主题附加信息：**备注、标签、12 种标记表情、超链接、任务（进度条 + 优先级）、折叠 / 展开、上移 / 下移**。
 - **外框（Boundary）** 与 **概要（Summary）**：为所选主题添加/移除外框，或为其子主题生成概括区域。
 - **联系线（Relationship）**：渲染并保留 `.hmm` / `.xmind` 文件中已有的主题关联连线（含标签），保存与导出时一并写出。
-- 自动适配画布、滚轮平移（`Shift+滚轮` 水平平移、`Ctrl+滚轮` 或触控板捏合缩放）、拖拽平移（手型光标提示可拖动）；缩放条与快捷按钮在鼠标静止后仅轻微淡出，移动即恢复，缩放到达上下限后按钮禁用并提示；右键菜单会自动避免超出窗口，中心主题等不可执行操作会说明原因；底栏会显示「回到导图」以找回移出视野的导图。
+- 自动适配画布、鼠标滚轮直接缩放（以指针为中心，`Ctrl+滚轮` 同样可用；`Shift+滚轮` 水平平移；拖拽平移时显示手型光标）；缩放条与快捷按钮在鼠标静止后仅轻微淡出，移动即恢复，缩放到达上下限后按钮禁用并提示；右键菜单会自动避免超出窗口，中心主题等不可执行操作会说明原因；底栏会显示「回到导图」以找回移出视野的导图。
 - **导出菜单**按「图片 / 文档 / 思维导图」分组，标记上次使用的格式；`Ctrl+Shift+E` 可直接重复上次导出。
 - **模板、对话框与异常恢复**：模板卡片悬停放大预览，双击或点击「使用此模板」才会应用；重命名、未保存确认、崩溃恢复弹窗支持自动聚焦与 `Enter` / `Esc` 键盘操作，恢复弹窗点击外部或按 `Esc` 不会丢弃内容。损坏的崩溃快照或偏好文件会隔离为 `.corrupt-时间戳` 备份，不会反复阻塞启动；导入失败时保留当前导图，保存继续使用临时文件原子替换。
 
@@ -122,8 +122,7 @@
 | `F9` / `Esc` | 专注模式：隐藏两侧面板；`F9` 再按一次或 `Esc` 恢复 |
 | `Alt + 1` / `Alt + 2` | 收起 / 展开大纲视图 / 属性面板 |
 | 右键主题 | 打开上下文菜单（子主题 / 同级 / 重命名 / 折叠 / 上移 / 下移 / 删除） |
-| 滚轮 | 上下平移画布（`Shift + 滚轮` 水平平移） |
-| `Ctrl + 滚轮`（或触控板双指捏合） | 以指针为中心缩放画布 |
+| 滚轮 | 以指针为中心放大 / 缩小画布（`Shift + 滚轮` 水平平移；`Ctrl + 滚轮` 同样缩放） |
 | 拖拽空白处 | 平移画布（拖拽时显示手型光标） |
 | 双击画布空白 | 取消选择（并结束正在进行的编辑） |
 | 双击面板分隔条 | 将该侧面板宽度恢复为默认值 |
@@ -155,8 +154,8 @@ gradle :composeApp:assembleRelease
 gradle :composeApp:createDistributable      # 免安装应用目录（含 HelloMind.exe）
 
 # 7. 构建 Windows 安装程序（自包含单文件 Setup，内嵌应用与轻量卸载程序）
-pwsh scripts/build_setup.ps1 -Version 0.1.3
-# 产物：build/setup/HelloMind-Setup-0.1.3-win-x64.exe
+pwsh scripts/build_setup.ps1 -Version 0.1.4
+# 产物：build/setup/HelloMind-Setup-0.1.4-win-x64.exe
 
 # 8. 运行安装器引擎单元测试（可选，需要 .NET 10 SDK）
 dotnet test setup/HelloMind.Setup.Tests/HelloMind.Setup.Tests.csproj -c Release
@@ -272,6 +271,6 @@ meta.json       # 应用名（app）、格式版本（format）、首张画布�
 - **Navigation**: wheel pans the canvas, `Ctrl`+wheel (or trackpad pinch) zooms, `Ctrl+=`/`-`/`0`/`1` zoom shortcuts, `F` centres the selected topic, double-click on blank canvas deselects, hover tooltips throughout
 - **Interop**: open & save `.hmm` (ZIP with `document.json` + `meta.json`); import & export `.xmind` (XMind 2020+ `content.json`); import & export Markdown, OPML, FreeMind `.mm`; export PNG, JPEG, SVG, PDF
 - **Privacy first**: no accounts, no ads, no network calls; the Android build does not request the `INTERNET` permission
-- **Build**: `python scripts/gen_icons.py`, then `gradle :composeApp:desktopTest`, `:composeApp:assembleDebug`, `:composeApp:createDistributable`, then `pwsh scripts/build_setup.ps1 -Version 0.1.3` for the Windows installer (requires .NET 10 SDK). See `.github/workflows/build.yml` for CI.
+- **Build**: `python scripts/gen_icons.py`, then `gradle :composeApp:desktopTest`, `:composeApp:assembleDebug`, `:composeApp:createDistributable`, then `pwsh scripts/build_setup.ps1 -Version 0.1.4` for the Windows installer (requires .NET 10 SDK). See `.github/workflows/build.yml` for CI.
 
 Licensed under Apache-2.0. Contributions are welcome!

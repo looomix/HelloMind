@@ -204,6 +204,11 @@ private class PendingSave(
 )
 
 @Composable
+actual fun FileGateHost(gate: FileGate) {
+    // Android uses the system Storage Access Framework picker.
+}
+
+@Composable
 actual fun rememberFileGate(): FileGate {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()

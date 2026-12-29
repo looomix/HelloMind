@@ -724,7 +724,7 @@ private fun StatusBar(state: EditorState, matchCount: Int, showHints: Boolean) {
         }
         if (showHints) {
             Text(
-                "双击编辑 · Tab 子主题 · Enter 同级 · F2 编辑 · F 居中 · F9 专注 · Ctrl+滚轮 缩放",
+                "双击编辑 · Tab 子主题 · Enter 同级 · F2 编辑 · F 居中 · F9 专注 · 滚轮缩放",
                 fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )

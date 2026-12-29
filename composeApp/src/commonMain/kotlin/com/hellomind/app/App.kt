@@ -27,6 +27,7 @@ import com.hellomind.app.io.DocCodec
 import com.hellomind.app.model.Themes
 import com.hellomind.app.platform.AppStorage
 import com.hellomind.app.platform.PlatformBackHandler
+import com.hellomind.app.platform.FileGateHost
 import com.hellomind.app.platform.platformName
 import com.hellomind.app.platform.rememberFileGate
 import com.hellomind.app.state.EditorState
@@ -119,6 +120,7 @@ fun App(launchMode: String? = null, externalController: AppController? = null) {
                 if (showRename) RenameDialog(state) { controller.showRename = false }
                 UnsavedChangesDialog(controller)
                 RecoveryDialog(controller)
+                FileGateHost(gate)
 
                 // Toast host lives above both screens so messages from home actions
                 // (open/import failures, copied links) are visible too.
