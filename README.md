@@ -12,7 +12,7 @@
 
 **HelloMind 是一款开源、免费、完全离线的思维导图软件。** 它用一套 Kotlin 代码同时构建 Windows 桌面端与 Android 端，布局引擎、渲染与文件编解码全部自研，不依赖任何第三方思维导图 SDK；没有账号体系、没有广告、没有任何网络请求，你的导图只属于你自己。
 
-> 当前版本：`v0.1.1`（在首个公开版本上完成稳定性、操作细节与中文品牌安装器优化）· 协议：Apache-2.0
+> 当前版本：`v0.1.2`（与 HelloMind 界面同源的全新浅色安装/卸载向导，靛蓝 → 紫 → 珊瑚品牌色，支持自选目录、一键升级与旧版 MSI 自动迁移）· 协议：Apache-2.0
 
 ## 界面预览
 
@@ -93,10 +93,12 @@
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| Windows 10/11 x64 | `HelloMind-<version>.msi` | 中文品牌安装向导，支持自选目录、开始菜单与桌面快捷方式 |
+| Windows 10/11 x64 | `HelloMind-Setup-<version>-win-x64.exe` | 与 HelloMind 界面同源的全新安装/卸载向导（浅色纸感背景、靛蓝 → 紫 → 珊瑚品牌色）：可自选目录、开始菜单与桌面快捷方式，登记到系统「设置 → 应用」；可覆盖升级，并会自动迁移 0.1.0 / 0.1.1 旧版 MSI 安装 |
 | Windows 10/11 x64 | `HelloMind-Windows-x64.zip` | 免安装绿色版，解压后运行 `HelloMind.exe` |
 | Android 8.0+（API 26+） | `HelloMind-android-release.apk` | 正式版 APK |
 | Android 8.0+（API 26+） | `HelloMind-android-debug.apk` | 调试版 APK |
+
+> 卸载时可在 Windows「设置 → 应用」或开始菜单中找到 HelloMind。默认只移除程序文件、快捷方式与卸载登记，保留 `%USERPROFILE%\.hellomind` 中的设置与恢复记录；如需彻底清理，可在卸载向导中勾选「同时删除设置与恢复记录」。
 
 也可以直接使用 GitHub Actions 的构建产物（每次推送 `main` 自动产出；推送 `v*` 标签自动发布 Release）。
 
@@ -128,7 +130,7 @@
 
 ## 从源码构建
 
-环境要求：**JDK 17**、Python 3（生成图标时需要 Pillow）；构建 Android 端还需 Android SDK（API 36 平台 + 对应 Build-Tools）。项目不提交 Gradle Wrapper，请使用 Gradle **8.14.4** 及以上版本（推荐 `gradle/actions/setup-gradle` 或手动安装）。
+环境要求：**JDK 17**、Python 3（生成图标时需要 Pillow）；构建 Android 端还需 Android SDK（API 36 平台 + 对应 Build-Tools）；构建 Windows 安装程序还需 **.NET 10 SDK**。项目不提交 Gradle Wrapper，请使用 Gradle **8.14.4** 及以上版本（推荐 `gradle/actions/setup-gradle` 或手动安装）。
 
 ```bash
 # 1. 生成图标（Android mipmaps / Windows ico / 文档图）
@@ -151,8 +153,16 @@ gradle :composeApp:assembleRelease
 
 # 6. 构建 Windows 桌面分发
 gradle :composeApp:createDistributable      # 免安装应用目录（含 HelloMind.exe）
-gradle :composeApp:packageBrandedMsi       # 中文品牌 MSI（自动生成安装向导图片并调用 jpackage/WiX）
-# 兼容入口：packageMsi 已路由到 packageBrandedMsi
+
+# 7. 构建 Windows 安装程序（自包含单文件 Setup，内嵌应用与轻量卸载程序）
+pwsh scripts/build_setup.ps1 -Version 0.1.2
+# 产物：build/setup/HelloMind-Setup-0.1.2-win-x64.exe
+
+# 8. 运行安装器引擎单元测试（可选，需要 .NET 10 SDK）
+dotnet test setup/HelloMind.Setup.Tests/HelloMind.Setup.Tests.csproj -c Release
+
+# 旧版 MSI 构建入口仍保留（v0.1.1 及更早版本使用；正式发布推荐上面的 Setup）
+gradle :composeApp:packageBrandedMsi
 ```
 
 ### Android 正式签名（可选）
@@ -199,10 +209,13 @@ HelloMind/
 │       └── desktopTest/                  # 单元测试
 ├── design/                               # LOGO 母版（1024px PNG，品牌唯一视觉源）
 ├── docs/                                 # README 配图（横幅、截图、矢量 logo）
-├── installer/wix/                        # Windows MSI/WiX 模板与中文安装器配置
+├── setup/HelloMind.Setup/                # 现代安装/卸载向导（Avalonia，自包含单文件）
+├── setup/HelloMind.Setup.Tests/          # 安装器引擎单元测试（xUnit）
+├── installer/wix/                        # 旧版 MSI/WiX 模板与中文安装器配置（0.1.1 及更早）
 ├── scripts/gen_icons.py                  # 由母版生成全平台图标（Android mipmaps / ico / 横幅）
-├── scripts/gen_installer_assets.py       # 生成 MSI 向导顶部与完成页品牌图
-├── scripts/polish_msi.ps1                # 将原生 MSI 分段进度块调整为连续细线进度条
+├── scripts/gen_installer_assets.py       # 生成旧版 MSI 向导顶部与完成页品牌图
+├── scripts/polish_msi.ps1                # 将旧版 MSI 分段进度块调整为连续细线进度条
+├── scripts/build_setup.ps1               # 打包应用载荷、发布卸载程序并生成 Windows Setup
 ├── scripts/bootstrap_assets.py           # CI 首次运行时补齐二进制素材（缺失时才下载）
 └── .github/workflows/build.yml           # CI：测试 + Android APK + Windows 安装包 + Release
 ```
@@ -259,6 +272,6 @@ meta.json       # 应用名（app）、格式版本（format）、首张画布�
 - **Navigation**: wheel pans the canvas, `Ctrl`+wheel (or trackpad pinch) zooms, `Ctrl+=`/`-`/`0`/`1` zoom shortcuts, `F` centres the selected topic, double-click on blank canvas deselects, hover tooltips throughout
 - **Interop**: open & save `.hmm` (ZIP with `document.json` + `meta.json`); import & export `.xmind` (XMind 2020+ `content.json`); import & export Markdown, OPML, FreeMind `.mm`; export PNG, JPEG, SVG, PDF
 - **Privacy first**: no accounts, no ads, no network calls; the Android build does not request the `INTERNET` permission
-- **Build**: `python scripts/gen_icons.py`, then `gradle :composeApp:desktopTest`, `:composeApp:assembleDebug`, `:composeApp:createDistributable`. See `.github/workflows/build.yml` for CI.
+- **Build**: `python scripts/gen_icons.py`, then `gradle :composeApp:desktopTest`, `:composeApp:assembleDebug`, `:composeApp:createDistributable`, then `pwsh scripts/build_setup.ps1 -Version 0.1.2` for the Windows installer (requires .NET 10 SDK). See `.github/workflows/build.yml` for CI.
 
 Licensed under Apache-2.0. Contributions are welcome!

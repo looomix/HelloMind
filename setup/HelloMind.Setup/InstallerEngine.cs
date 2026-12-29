@@ -1,0 +1,763 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.Win32;
+
+namespace HelloMind.Setup;
+
+public sealed record InstallProgress(
+    double Fraction,
+    int StepIndex,
+    string Stage,
+    string Detail,
+    long BytesDone,
+    long BytesTotal,
+    double BytesPerSecond);
+
+public sealed record PayloadStats(double PackageBytes, double InstalledBytes, int FileCount, string Version);
+public sealed record UninstallProgress(double Fraction, int StepIndex, string Stage, string Detail);
+
+/// <summary>安装/卸载的真实执行引擎（与界面完全解耦，便于单元测试）。</summary>
+public sealed class InstallerEngine
+{
+    public const string PayloadResourceName = "payload.zip";
+    public const string UninstallerResourceName = "uninstaller.exe";
+    public const string UninstallRegSubKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\HelloMind";
+    public const string DisplayName = "HelloMind 思维导图";
+    public const string Publisher = "looomix";
+    public const string AppExeName = "HelloMind.exe";
+    public const string UninstallExeName = "uninstall.exe";
+
+    private static readonly Regex MsiProductCodePattern =
+        new(@"/[xi]\s*(\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\})",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    public static string DefaultInstallDir =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "HelloMind");
+
+    /// <summary>与桌面端 AppStorage 保持一致：恢复快照与偏好保存在用户主目录的 .hellomind 中。</summary>
+    public static string UserDataDir =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".hellomind");
+
+    public static long PackageSize
+    {
+        get
+        {
+            try
+            {
+                using var s = typeof(InstallerEngine).Assembly.GetManifestResourceStream(PayloadResourceName);
+                return s?.Length ?? 0;
+            }
+            catch
+            {
+                return 0;
+            }
+        }
+    }
+
+    public static long UninstallerResourceSize
+    {
+        get
+        {
+            try
+            {
+                using var s = typeof(InstallerEngine).Assembly.GetManifestResourceStream(UninstallerResourceName);
+                return s?.Length ?? 0;
+            }
+            catch
+            {
+                return 0;
+            }
+        }
+    }
+
+    public static PayloadStats GetPayloadStats()
+    {
+        try
+        {
+            long uninstallerBytes = UninstallerResourceSize;
+            using var s = typeof(InstallerEngine).Assembly.GetManifestResourceStream(PayloadResourceName);
+            if (s == null)
+                return new PayloadStats(0, 0, 0, string.Empty);
+            long pkg = s.Length;
+            using var zip = new ZipArchive(s, ZipArchiveMode.Read);
+            long installed = uninstallerBytes;
+            int count = uninstallerBytes > 0 ? 1 : 0;
+            foreach (var e in zip.Entries)
+            {
+                if (string.IsNullOrEmpty(e.Name))
+                    continue;
+                installed += e.Length;
+                count++;
+            }
+            return new PayloadStats(pkg + uninstallerBytes, installed, count, AppVersion);
+        }
+        catch
+        {
+            return new PayloadStats(0, 0, 0, string.Empty);
+        }
+    }
+
+    public static string AppVersion
+    {
+        get
+        {
+            var v = typeof(InstallerEngine).Assembly.GetName().Version;
+            return v == null ? "0.0.0" : $"{v.Major}.{v.Minor}.{v.Build}";
+        }
+    }
+
+    /// <summary>是否已有 HelloMind 主程序在运行（安装/卸载前必须关闭，避免文件被占用）。</summary>
+    public static bool IsHelloMindRunning()
+    {
+        try
+        {
+            var current = Environment.ProcessId;
+            foreach (var p in Process.GetProcessesByName("HelloMind"))
+            {
+                try
+                {
+                    if (p.Id != current && !p.HasExited)
+                        return true;
+                }
+                catch
+                {
+                    // 进程可能刚好退出
+                }
+            }
+        }
+        catch
+        {
+            // 查询失败时不阻塞安装
+        }
+        return false;
+    }
+
+    public static string NormalizeDirectory(string path) =>
+        Path.GetFullPath(path.Trim().Trim('"')).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+    /// <summary>校验安装目录：拒绝系统关键位置与非空的无关联目录。</summary>
+    public static void ValidateInstallDirectory(string normalizedDir, out bool isExistingInstall)
+    {
+        if (string.IsNullOrWhiteSpace(normalizedDir) || normalizedDir.Length <= 3)
+            throw new InvalidOperationException("安装位置无效，请选择一个普通文件夹。");
+
+        string root = Path.GetPathRoot(normalizedDir)?.TrimEnd(Path.DirectorySeparatorChar) ?? string.Empty;
+        if (string.Equals(normalizedDir, root, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("不能直接安装到磁盘根目录，请选择一个子文件夹。");
+
+        string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        if (!string.IsNullOrEmpty(windows) &&
+            (string.Equals(normalizedDir, windows, StringComparison.OrdinalIgnoreCase) ||
+             normalizedDir.StartsWith(windows + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("不能安装到系统目录，请选择其他位置。");
+
+        string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!string.IsNullOrEmpty(profile) && string.Equals(normalizedDir, profile, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("请不要直接安装到用户主目录，请选择其下的子文件夹。");
+
+        string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        if ((!string.IsNullOrEmpty(desktop) && string.Equals(normalizedDir, desktop, StringComparison.OrdinalIgnoreCase)) ||
+            (!string.IsNullOrEmpty(docs) && string.Equals(normalizedDir, docs, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("请不要直接安装到桌面或文档目录，请选择其下的子文件夹。");
+
+        isExistingInstall = File.Exists(Path.Combine(normalizedDir, AppExeName));
+        if (!isExistingInstall && Directory.Exists(normalizedDir))
+        {
+            bool hasAny;
+            try
+            {
+                hasAny = Directory.EnumerateFileSystemEntries(normalizedDir).Any();
+            }
+            catch (Exception ex)
+            {
+                throw new InvalidOperationException($"无法访问所选文件夹：{ex.Message}");
+            }
+            if (hasAny)
+                throw new InvalidOperationException("所选文件夹不是空文件夹。请选择空文件夹，或已有的 HelloMind 安装目录（用于升级覆盖）。");
+        }
+    }
+
+    /// <summary>
+    /// 查找旧版基于 MSI 的 HelloMind 安装（0.1.0 / 0.1.1）。新版安装器接管安装登记前会先静默卸载它们，
+    /// 避免「设置 → 应用」中出现两条 HelloMind 或旧 MSI 修复操作覆盖新版文件。
+    /// </summary>
+    public static List<string> FindLegacyMsiProducts()
+    {
+        var result = new List<string>();
+        var hives = new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine };
+        var views = new[] { RegistryView.Registry64, RegistryView.Registry32 };
+
+        foreach (var hive in hives)
+        {
+            foreach (var view in views)
+            {
+                try
+                {
+                    using var baseKey = RegistryKey.OpenBaseKey(hive, view);
+                    using var uninstall = baseKey.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall");
+                    if (uninstall == null)
+                        continue;
+
+                    foreach (var subName in uninstall.GetSubKeyNames())
+                    {
+                        try
+                        {
+                            using var sub = uninstall.OpenSubKey(subName);
+                            if (sub == null)
+                                continue;
+
+                            string display = sub.GetValue("DisplayName") as string ?? string.Empty;
+                            if (!display.Equals("HelloMind", StringComparison.OrdinalIgnoreCase) &&
+                                !display.StartsWith("HelloMind ", StringComparison.OrdinalIgnoreCase))
+                                continue;
+
+                            string uninstallString = sub.GetValue("UninstallString") as string ?? string.Empty;
+                            string quietString = sub.GetValue("QuietUninstallString") as string ?? string.Empty;
+                            string? code = ExtractMsiProductCode(uninstallString)
+                                           ?? ExtractMsiProductCode(quietString);
+                            if (code == null && IsProductCode(subName))
+                                code = subName;
+
+                            if (code != null && !result.Contains(code, StringComparer.OrdinalIgnoreCase))
+                                result.Add(code.ToUpperInvariant());
+                        }
+                        catch
+                        {
+                            // 单个损坏/受保护的卸载项不影响其它项识别
+                        }
+                    }
+                }
+                catch
+                {
+                    // 某个注册表视图不可用时尝试下一个
+                }
+            }
+        }
+
+        return result;
+    }
+
+    public static string? ExtractMsiProductCode(string commandLine)
+    {
+        if (string.IsNullOrWhiteSpace(commandLine))
+            return null;
+        var match = MsiProductCodePattern.Match(commandLine);
+        return match.Success ? match.Groups[1].Value.ToUpperInvariant() : null;
+    }
+
+    private static bool IsProductCode(string value) =>
+        Regex.IsMatch(value, @"^\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}$");
+
+    private static async Task RemoveLegacyMsiInstallsAsync(IReadOnlyList<string> productCodes)
+    {
+        foreach (var code in productCodes)
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = "msiexec.exe",
+                Arguments = $"/x {code} /qn /norestart",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WindowStyle = ProcessWindowStyle.Hidden
+            };
+            using var proc = Process.Start(psi)
+                             ?? throw new InvalidOperationException("无法启动 Windows Installer 来移除旧版 HelloMind。");
+            await proc.WaitForExitAsync().ConfigureAwait(false);
+            // 0 成功；1605 产品已不存在；3010/1641 成功但需重启
+            if (proc.ExitCode is not (0 or 1605 or 3010 or 1641))
+                throw new InvalidOperationException(
+                    $"无法自动移除旧版 MSI 安装（错误码 {proc.ExitCode}）。请先在 Windows「设置 → 应用」中卸载 HelloMind 后重试。");
+        }
+    }
+
+    public async Task InstallAsync(string installDir, bool desktopShortcut, IProgress<InstallProgress>? progress, CancellationToken ct)
+    {
+        if (IsHelloMindRunning())
+            throw new InvalidOperationException("检测到 HelloMind 正在运行。请先关闭所有 HelloMind 窗口，再重新安装。");
+
+        string root = NormalizeDirectory(installDir);
+        // 先校验目标目录本身合法，避免在执行任何旧版卸载动作后才发现路径不可用
+        ValidateInstallDirectory(root, out _);
+
+        string selfPath = Environment.ProcessPath
+                          ?? throw new InvalidOperationException("无法定位安装程序自身路径。");
+        string targetExe = Path.Combine(root, AppExeName);
+        string targetUninstall = Path.Combine(root, UninstallExeName);
+        long selfSize = new FileInfo(selfPath).Length;
+        long uninstallerSize = UninstallerResourceSize;
+        // 正式发布包内嵌独立的轻量卸载程序（而不是把整个安装器复制进去）；
+        // 开发/测试构建没有内嵌卸载程序时退回复制安装器自身，保证功能仍可用。
+        bool needCopySelf = uninstallerSize <= 0;
+        long installedUninstallerBytes = needCopySelf ? selfSize : uninstallerSize;
+
+        using var payloadStream = typeof(InstallerEngine).Assembly.GetManifestResourceStream(PayloadResourceName)
+                                  ?? throw new InvalidOperationException("安装包数据缺失（payload.zip）。请重新下载安装程序。");
+        using var zip = new ZipArchive(payloadStream, ZipArchiveMode.Read);
+
+        var files = zip.Entries.Where(e => !string.IsNullOrEmpty(e.Name)).ToList();
+        if (files.Count == 0)
+            throw new InvalidOperationException("安装包内容为空，无法安装。");
+
+        string? commonRoot = DetectCommonRoot(zip.Entries);
+        long payloadBytes = files.Sum(e => e.Length);
+        long totalBytes = payloadBytes + installedUninstallerBytes;
+        var reporter = new Reporter(progress, totalBytes);
+
+        // ── 阶段 0：迁移旧版 MSI 安装（如有） ──
+        ct.ThrowIfCancellationRequested();
+        var legacyProducts = FindLegacyMsiProducts();
+        if (legacyProducts.Count > 0)
+        {
+            reporter.Report(0, "准备安装", "正在迁移旧版 MSI 安装…", 0.01, force: true);
+            ct.ThrowIfCancellationRequested();
+            await RemoveLegacyMsiInstallsAsync(legacyProducts).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+        }
+
+        // 旧版 MSI 卸载后目标目录状态可能改变，重新判断是否属于覆盖升级
+        ValidateInstallDirectory(root, out bool isExistingInstall);
+
+        try
+        {
+            await InstallCoreAsync(root, isExistingInstall, desktopShortcut, selfPath, targetUninstall, needCopySelf, commonRoot, files, totalBytes, reporter, ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            // 全新安装失败/取消：清掉本次创建的半成品目录，保证可以立即重试；
+            // 覆盖升级失败时保留旧文件以便重试覆盖，不删除用户原有安装。
+            if (!isExistingInstall)
+                TryDeleteDirectory(root);
+            throw;
+        }
+
+        reporter.Report(3, "完成", "HelloMind 已安装完成", 1.0, force: true);
+    }
+
+    private static async Task InstallCoreAsync(
+        string root, bool isExistingInstall, bool desktopShortcut, string selfPath,
+        string targetUninstall, bool needCopySelf,
+        string? commonRoot, List<ZipArchiveEntry> files, long totalBytes, Reporter reporter, CancellationToken ct)
+    {
+        // ── 阶段 0：准备 ──
+        reporter.Report(0, "准备安装", isExistingInstall ? "检查已有安装并准备更新…" : "准备安装目录…", 0.02, force: true);
+        ct.ThrowIfCancellationRequested();
+
+        Directory.CreateDirectory(root);
+        ct.ThrowIfCancellationRequested();
+
+        // 写权限探测：尽早发现只读/无权限目录
+        string probe = Path.Combine(root, ".hellomind-write-test-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            await File.WriteAllBytesAsync(probe, new byte[] { 1 }, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+        {
+            throw new InvalidOperationException($"该位置没有写入权限：{ex.Message}", ex);
+        }
+        finally
+        {
+            try { if (File.Exists(probe)) File.Delete(probe); } catch { /* 忽略 */ }
+        }
+
+        // 先解压到同目录的临时暂存文件夹：解压失败/取消不会破坏旧版本；
+        // 只有完整释放成功后才替换旧程序目录，并能彻底清除上一版的旧 jar。
+        string staging = Path.Combine(root, ".hellomind-staging-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(staging);
+        string stagingWithSep = staging + Path.DirectorySeparatorChar;
+
+        try
+        {
+            reporter.Report(1, "复制文件", $"正在释放 {files.Count} 个文件…", 0.04, force: true);
+            byte[] buffer = new byte[1024 * 1024];
+
+            // ── 阶段 1：复制文件（边解压边按字节回报进度） ──
+            foreach (var entry in files)
+            {
+                ct.ThrowIfCancellationRequested();
+                string? destPath = ResolveEntryDestination(staging, commonRoot, entry.FullName);
+                if (destPath == null)
+                    throw new InvalidDataException($"安装包包含非法路径：{entry.FullName}");
+
+                string? destDir = Path.GetDirectoryName(destPath);
+                if (!string.IsNullOrEmpty(destDir))
+                    Directory.CreateDirectory(destDir);
+
+                await using (var src = entry.Open())
+                await using (var dst = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20, FileOptions.Asynchronous | FileOptions.SequentialScan))
+                {
+                    int read;
+                    while ((read = await src.ReadAsync(buffer.AsMemory(0, buffer.Length), ct).ConfigureAwait(false)) > 0)
+                    {
+                        await dst.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
+                        reporter.BytesDone += read;
+                        double frac = 0.04 + 0.80 * (reporter.BytesDone / (double)Math.Max(1, totalBytes));
+                        reporter.Report(1, "复制文件", $"正在释放 {Path.GetFileName(destPath)}", frac);
+                    }
+                }
+
+                try { File.SetLastWriteTimeUtc(destPath, entry.LastWriteTime.UtcDateTime); } catch { /* 某些文件系统不支持，忽略 */ }
+            }
+
+            // ── 阶段 1b：写入卸载程序（优先使用内嵌的轻量卸载程序，回退为复制安装器自身） ──
+            ct.ThrowIfCancellationRequested();
+            reporter.Report(1, "复制文件", "写入卸载程序…", 0.04 + 0.80 * (reporter.BytesDone / (double)Math.Max(1, totalBytes)), force: true);
+            string stagedUninstall = Path.Combine(staging, UninstallExeName);
+            if (needCopySelf)
+            {
+                await using var src = new FileStream(selfPath, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, FileOptions.Asynchronous | FileOptions.SequentialScan);
+                await using var dst = new FileStream(stagedUninstall, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20, FileOptions.Asynchronous | FileOptions.SequentialScan);
+                int read;
+                while ((read = await src.ReadAsync(buffer.AsMemory(0, buffer.Length), ct).ConfigureAwait(false)) > 0)
+                {
+                    await dst.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
+                    reporter.BytesDone += read;
+                    double frac = 0.04 + 0.80 * (reporter.BytesDone / (double)Math.Max(1, totalBytes));
+                    reporter.Report(1, "复制文件", "写入卸载程序…", frac);
+                }
+            }
+            else
+            {
+                using var uninst = typeof(InstallerEngine).Assembly.GetManifestResourceStream(UninstallerResourceName)
+                                   ?? throw new InvalidOperationException("安装包缺少卸载程序组件，请重新下载安装程序。");
+                await using var dst = new FileStream(stagedUninstall, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20, FileOptions.Asynchronous | FileOptions.SequentialScan);
+                int read;
+                while ((read = await uninst.ReadAsync(buffer.AsMemory(0, buffer.Length), ct).ConfigureAwait(false)) > 0)
+                {
+                    await dst.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
+                    reporter.BytesDone += read;
+                    double frac = 0.04 + 0.80 * (reporter.BytesDone / (double)Math.Max(1, totalBytes));
+                    reporter.Report(1, "复制文件", "写入卸载程序…", frac);
+                }
+            }
+
+            if (!File.Exists(Path.Combine(staging, AppExeName)))
+                throw new InvalidOperationException("安装包中未找到 HelloMind.exe，安装无法继续。");
+
+            // ── 阶段 1c：用暂存目录完整替换程序文件（同卷移动，瞬间完成） ──
+            ct.ThrowIfCancellationRequested();
+            reporter.Report(1, "复制文件", "正在替换程序文件…", 0.86, force: true);
+            if (!stagingWithSep.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("暂存目录不在安装目录内，已中止。");
+
+            foreach (var existing in Directory.EnumerateFileSystemEntries(root))
+            {
+                if (SamePath(existing, staging))
+                    continue;
+                DeleteEntry(existing);
+            }
+            foreach (var staged in Directory.EnumerateFileSystemEntries(staging))
+            {
+                string dest = Path.Combine(root, Path.GetFileName(staged));
+                if (Directory.Exists(staged))
+                    Directory.Move(staged, dest);
+                else
+                    File.Move(staged, dest);
+            }
+            TryDeleteDirectory(staging);
+
+            string targetExe = Path.Combine(root, AppExeName);
+
+            // ── 阶段 2：写入系统集成（快捷方式 + 卸载登记） ──
+            // 程序文件已替换完成后不再响应取消，避免留下“新文件已就位但快捷方式/登记不完整”的中间状态。
+            reporter.Report(2, "写入系统集成", "创建开始菜单快捷方式…", 0.90, force: true);
+            string description = "HelloMind 思维导图 - 开源、免费、完全离线的思维导图软件";
+            ShortcutHelper.CreateShortcut(ShortcutHelper.StartMenuShortcutPath, targetExe, root, description, targetExe);
+
+            if (desktopShortcut)
+            {
+                reporter.Report(2, "写入系统集成", "创建桌面快捷方式…", 0.93, force: true);
+                ShortcutHelper.CreateShortcut(ShortcutHelper.DesktopShortcutPath, targetExe, root, description, targetExe);
+            }
+            else if (ShortcutHelper.IsShortcutFor(ShortcutHelper.DesktopShortcutPath, targetExe))
+            {
+                ShortcutHelper.TryDeleteShortcut(ShortcutHelper.DesktopShortcutPath);
+            }
+
+            reporter.Report(2, "写入系统集成", "登记卸载信息…", 0.96, force: true);
+            WriteUninstallRegistration(root, targetExe, targetUninstall, totalBytes);
+        }
+        catch
+        {
+            TryDeleteDirectory(staging);
+            throw;
+        }
+    }
+
+    private static void DeleteEntry(string path)
+    {
+        if (Directory.Exists(path))
+            TryDeleteDirectory(path);
+        else
+        {
+            try
+            {
+                File.SetAttributes(path, FileAttributes.Normal);
+                File.Delete(path);
+            }
+            catch
+            {
+                // 交由外部删除失败时统一报错
+            }
+        }
+    }
+
+    public async Task UninstallAsync(string installDir, bool removeUserData, IProgress<UninstallProgress>? progress, CancellationToken ct)
+    {
+        string root = NormalizeDirectory(installDir);
+        if (!File.Exists(Path.Combine(root, AppExeName)))
+            throw new InvalidOperationException("未找到 HelloMind 安装目录，无法卸载。");
+        if (IsHelloMindRunning())
+            throw new InvalidOperationException("检测到 HelloMind 正在运行。请先关闭所有 HelloMind 窗口，再卸载。");
+
+        string selfPath = Environment.ProcessPath ?? string.Empty;
+        var sw = Stopwatch.StartNew();
+        double lastReport = -1;
+        void Report(double frac, int step, string stage, string detail, bool force = false)
+        {
+            double now = sw.Elapsed.TotalSeconds;
+            if (!force && step == 1 && now - lastReport < 0.045)
+                return;
+            lastReport = now;
+            progress?.Report(new UninstallProgress(Math.Clamp(frac, 0, 1), step, stage, detail));
+        }
+
+        Report(0.01, 0, "准备卸载", "正在检查安装目录…", force: true);
+        ct.ThrowIfCancellationRequested();
+
+        var allFiles = Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).ToList();
+        long totalBytes = 0;
+        foreach (var f in allFiles)
+        {
+            if (SamePath(f, selfPath))
+                continue;
+            try { totalBytes += new FileInfo(f).Length; } catch { /* 忽略 */ }
+        }
+
+        long doneBytes = 0;
+        var failures = new List<string>();
+        var selfName = Path.GetFileName(selfPath);
+        Report(0.04, 1, "移除文件", "正在移除程序文件…", force: true);
+
+        foreach (var file in allFiles)
+        {
+            ct.ThrowIfCancellationRequested();
+            long len = 0;
+            try { len = new FileInfo(file).Length; } catch { /* 忽略 */ }
+
+            // 卸载程序自身（当前进程的可执行文件）保留到最后由 cmd 删除
+            if (SamePath(file, selfPath) ||
+                (string.Equals(Path.GetFileName(file), selfName, StringComparison.OrdinalIgnoreCase) && SamePath(file, selfPath)))
+            {
+                continue;
+            }
+
+            try
+            {
+                File.SetAttributes(file, FileAttributes.Normal);
+                File.Delete(file);
+            }
+            catch (Exception ex)
+            {
+                failures.Add($"{Path.GetFileName(file)}（{ex.Message}）");
+            }
+
+            doneBytes += len;
+            Report(0.04 + 0.80 * (doneBytes / (double)Math.Max(1, totalBytes)), 1, "移除文件", $"正在移除 {Path.GetFileName(file)}");
+        }
+
+        // 删除空子目录（保留根目录与正在运行的卸载程序）
+        try
+        {
+            foreach (var dir in Directory.EnumerateDirectories(root, "*", SearchOption.AllDirectories)
+                         .OrderByDescending(d => d.Length))
+            {
+                ct.ThrowIfCancellationRequested();
+                if (SamePath(dir, root))
+                    continue;
+                try
+                {
+                    if (!Directory.EnumerateFileSystemEntries(dir).Any())
+                        Directory.Delete(dir, false);
+                }
+                catch
+                {
+                    // 目录中仍有保留文件（例如自删中的 uninstall.exe）时忽略
+                }
+            }
+        }
+        catch
+        {
+            // 枚举失败时忽略
+        }
+
+        ct.ThrowIfCancellationRequested();
+        Report(0.88, 2, "清理登记", "移除快捷方式与卸载登记…", force: true);
+        ShortcutHelper.TryDeleteShortcut(ShortcutHelper.StartMenuShortcutPath);
+        ShortcutHelper.TryDeleteShortcut(ShortcutHelper.DesktopShortcutPath);
+        try
+        {
+            Registry.CurrentUser.DeleteSubKeyTree(UninstallRegSubKey, throwOnMissingSubKey: false);
+        }
+        catch (Exception ex)
+        {
+            failures.Add($"卸载登记（{ex.Message}）");
+        }
+
+        if (removeUserData)
+        {
+            ct.ThrowIfCancellationRequested();
+            Report(0.94, 2, "清理登记", "移除设置与恢复记录…", force: true);
+            if (!TryDeleteDirectory(UserDataDir))
+                failures.Add("用户数据目录（部分文件可能正被占用）");
+        }
+
+        // 为“完成”界面稍作停顿，避免进度条瞬间跳完；取消时立即返回
+        try { await Task.Delay(220, ct).ConfigureAwait(false); } catch (OperationCanceledException) { throw; }
+
+        Report(1.0, 3, "完成", "程序文件已移除，关闭窗口后将清理安装目录", force: true);
+
+        if (failures.Count > 0)
+            throw new IOException("以下项目未能完全移除：\n" + string.Join("\n", failures));
+    }
+
+    public static void WriteUninstallRegistration(string root, string exePath, string uninstallExePath, long totalBytes)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(UninstallRegSubKey, writable: true)
+                        ?? throw new InvalidOperationException("无法写入当前用户的卸载登记信息。");
+        key.SetValue("DisplayName", DisplayName, RegistryValueKind.String);
+        key.SetValue("DisplayVersion", AppVersion, RegistryValueKind.String);
+        key.SetValue("Publisher", Publisher, RegistryValueKind.String);
+        key.SetValue("DisplayIcon", exePath + ",0", RegistryValueKind.String);
+        key.SetValue("InstallLocation", root, RegistryValueKind.String);
+        key.SetValue("UninstallString", $"\"{uninstallExePath}\" --uninstall", RegistryValueKind.String);
+        key.SetValue("NoModify", 1, RegistryValueKind.DWord);
+        key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+        key.SetValue("InstallDate", DateTime.Now.ToString("yyyyMMdd"), RegistryValueKind.String);
+        try
+        {
+            key.SetValue("EstimatedSize", (int)Math.Max(1, totalBytes / 1024), RegistryValueKind.DWord);
+        }
+        catch
+        {
+            // 文件过大时忽略大小估算
+        }
+        key.SetValue("Comments", "开源、免费、完全离线的 Windows 思维导图软件", RegistryValueKind.String);
+        key.SetValue("URLInfoAbout", "https://github.com/looomix/HelloMind", RegistryValueKind.String);
+        key.SetValue("HelpLink", "https://github.com/looomix/HelloMind/issues", RegistryValueKind.String);
+        key.SetValue("URLUpdateInfo", "https://github.com/looomix/HelloMind/releases", RegistryValueKind.String);
+    }
+
+    public static bool TryDeleteDirectory(string dir)
+    {
+        try
+        {
+            if (!Directory.Exists(dir))
+                return true;
+            foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+            {
+                try { File.SetAttributes(f, FileAttributes.Normal); } catch { /* 忽略 */ }
+            }
+            Directory.Delete(dir, recursive: true);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool SamePath(string a, string b)
+    {
+        try
+        {
+            return string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>如果 zip 所有条目都在同一个顶层目录中，返回带结尾分隔符的前缀（如 "HelloMind-0.1.2-win-x64/"）。</summary>
+    public static string? DetectCommonRoot(IReadOnlyCollection<ZipArchiveEntry> entries)
+    {
+        if (entries.Count == 0)
+            return null;
+        string? first = null;
+        foreach (var e in entries)
+        {
+            string name = e.FullName.Replace('\\', '/');
+            int idx = name.IndexOf('/');
+            if (idx <= 0)
+                return null;
+            string seg = name.Substring(0, idx + 1);
+            if (first == null)
+                first = seg;
+            else if (!string.Equals(first, seg, StringComparison.Ordinal))
+                return null;
+        }
+        return first;
+    }
+
+    /// <summary>把 zip 条目路径映射到目标路径（含 zip-slip 防护）。</summary>
+    public static string? ResolveEntryDestination(string root, string? commonRoot, string entryFullName)
+    {
+        string rootWithSep = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        string rel = entryFullName;
+        if (commonRoot != null && rel.StartsWith(commonRoot, StringComparison.Ordinal))
+            rel = rel.Substring(commonRoot.Length);
+        rel = rel.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar).TrimStart(Path.DirectorySeparatorChar);
+        if (rel.Length == 0)
+            return null;
+        string destPath = Path.GetFullPath(Path.Combine(root, rel));
+        if (!destPath.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase))
+            return null;
+        return destPath;
+    }
+
+    private sealed class Reporter
+    {
+        private readonly IProgress<InstallProgress>? _progress;
+        private readonly Stopwatch _sw;
+        private double _lastReportAt = -1;
+        private int _lastStep = -1;
+        public long BytesDone;
+        public long BytesTotal { get; }
+
+        public Reporter(IProgress<InstallProgress>? progress, long totalBytes)
+        {
+            _progress = progress;
+            BytesTotal = totalBytes;
+            _sw = Stopwatch.StartNew();
+        }
+
+        public void Report(int step, string stage, string detail, double fraction, bool force = false)
+        {
+            if (_progress == null)
+                return;
+            double now = _sw.Elapsed.TotalSeconds;
+            if (!force && step == _lastStep && now - _lastReportAt < 0.045)
+                return;
+            _lastReportAt = now;
+            _lastStep = step;
+            double speed = now > 0.25 ? BytesDone / now : 0;
+            _progress.Report(new InstallProgress(
+                Math.Clamp(fraction, 0, 1),
+                step,
+                stage,
+                detail,
+                BytesDone,
+                BytesTotal,
+                speed));
+        }
+    }
+}

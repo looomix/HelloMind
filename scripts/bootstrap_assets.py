@@ -6,6 +6,7 @@ downloads files that are missing, so it is a cheap no-op for developers and for
 CI runs after the assets have been committed by the workflow bot.
 """
 import os
+import shutil
 import sys
 import urllib.request
 
@@ -21,8 +22,28 @@ ASSETS = {
 }
 
 
+# Setup 工程复用桌面端同一份品牌图标，避免在仓库中重复存放二进制副本。
+BRAND_COPIES = {
+    "composeApp/src/desktopMain/resources/icon.ico": "setup/HelloMind.Setup/Assets/app.ico",
+    "composeApp/src/desktopMain/resources/icon.png": "setup/HelloMind.Setup/Assets/app.png",
+}
+
+
 def main() -> int:
     ok = True
+    for src_rel, dst_rel in BRAND_COPIES.items():
+        dst = os.path.join(ROOT, dst_rel)
+        src = os.path.join(ROOT, src_rel)
+        if os.path.exists(dst) and os.path.getsize(dst) > 0:
+            print("exists:", dst_rel)
+            continue
+        if not os.path.exists(src):
+            print("missing source:", src_rel)
+            ok = False
+            continue
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.copyfile(src, dst)
+        print("copied:", dst_rel, os.path.getsize(dst), "bytes")
     for rel, url in ASSETS.items():
         dst = os.path.join(ROOT, rel)
         if os.path.exists(dst) and os.path.getsize(dst) > 0:
