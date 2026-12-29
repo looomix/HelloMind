@@ -1,5 +1,6 @@
 name: sync52b
 on:
+  workflow_dispatch:
   push:
     branches: [main]
 permissions:
@@ -12,22 +13,22 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: main
-      - name: Download and apply prepared files
+      - name: Apply source payload
         env:
-          ZIP_URL: https://aka.doubaocdn.com/s/VCXHZwGKP6
+          ZIP_URL: https://aka.doubaocdn.com/s/rMlawVZ998
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          curl -L --fail --retry 3 -o /tmp/hm-ui52.zip "$ZIP_URL"
-          unzip -o /tmp/hm-ui52.zip -d "$GITHUB_WORKSPACE"
-          rm -f .github/workflows/sync52b.yml .github/workflows/sync-ui52.yml
+          curl -L --fail --retry 3 -o /tmp/payload.zip "$ZIP_URL"
+          python -m zipfile -e /tmp/payload.zip "$GITHUB_WORKSPACE/"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
+          git add README.md composeApp
           if git diff --cached --quiet; then
-            echo "No changes"
+            echo "No source changes"
             exit 0
           fi
           git commit -m "feat(editor): enlarge panel controls and add actionable feedback"
           git push origin main
-          gh workflow run build.yml --ref main
+          sleep 5
+          gh workflow run build.yml --ref main || echo "dispatch will be handled by push"
