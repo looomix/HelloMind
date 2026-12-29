@@ -219,7 +219,7 @@ fun AboutDialog(state: com.hellomind.app.state.EditorState) {
             LogoMark(size = 72.dp)
             VSpace(12.dp)
             Wordmark(size = 26.sp)
-            Text("v0.1.2 · Apache-2.0 开源许可", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("v0.1.3 · Apache-2.0 开源许可", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             VSpace(14.dp)
             Text(
                 "一款免费、完全离线、注重设计感的开源思维导图。\n支持 8 种结构、10 套主题、${Templates.all.size} 套模板，并可与 XMind、Markdown、OPML、FreeMind 文件互通。",

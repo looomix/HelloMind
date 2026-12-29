@@ -86,10 +86,13 @@
         <Grid RowDefinitions="Auto,Auto">
           <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
             <TextBlock x:Name="DestinationLabel" Text="安装位置" FontSize="12" Foreground="#6B6887" VerticalAlignment="Center" Margin="0,0,14,0" />
-            <Border Grid.Column="1" Height="36" CornerRadius="9" Background="#F6F5FC" BorderThickness="1" BorderBrush="#E7E3F5">
-              <TextBlock x:Name="DestText" Margin="12,0" VerticalAlignment="Center" FontSize="13" Foreground="#1E1B3A" TextTrimming="CharacterEllipsis" />
+            <Border x:Name="DestBorder" Grid.Column="1" Height="36" CornerRadius="9" Background="#F6F5FC" BorderThickness="1" BorderBrush="#E7E3F5">
+              <TextBox x:Name="DestText" Margin="2,0" VerticalAlignment="Center" FontSize="13" Foreground="#1E1B3A"
+                       Background="Transparent" BorderThickness="0" Padding="10,0" MinHeight="32"
+                       VerticalContentAlignment="Center" Watermark="例如 D:\Apps\HelloMind"
+                       LostFocus="DestText_LostFocus" ToolTip.Tip="可直接输入任意安装路径，不存在的文件夹会自动创建" />
             </Border>
-            <Button x:Name="ChangeDirButton" Grid.Column="2" Classes="link" Content="更改…" Click="ChangeDir_Click" Margin="6,0,0,0" ToolTip.Tip="选择其他安装文件夹（需为空文件夹，或已有的 HelloMind 安装目录）" />
+            <Button x:Name="ChangeDirButton" Grid.Column="2" Classes="link" Content="更改…" Click="ChangeDir_Click" Margin="6,0,0,0" ToolTip.Tip="选择安装位置；选中磁盘根目录或已有文件夹时会自动创建其下的 HelloMind 文件夹" />
           </Grid>
           <TextBlock x:Name="DestHint" Grid.Row="1" Margin="0,10,0,0" FontSize="11.5" Foreground="#6B6887" TextTrimming="CharacterEllipsis" />
         </Grid>

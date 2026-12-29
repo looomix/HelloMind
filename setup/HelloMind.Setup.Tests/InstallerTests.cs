@@ -30,18 +30,18 @@ public class InstallerTests
     public void DetectCommonRoot_SingleTopFolder_IsStrippedAndJoinedSafely()
     {
         using var zip = BuildZip(
-            "HelloMind-0.1.2-win-x64/",
-            "HelloMind-0.1.2-win-x64/HelloMind.exe",
-            "HelloMind-0.1.2-win-x64/app/composeApp.jar");
+            "HelloMind-0.1.3-win-x64/",
+            "HelloMind-0.1.3-win-x64/HelloMind.exe",
+            "HelloMind-0.1.3-win-x64/app/composeApp.jar");
         string root = Path.Combine(Path.GetTempPath(), "hm-install-test-" + Guid.NewGuid().ToString("N"));
 
         string? common = InstallerEngine.DetectCommonRoot(zip.Entries);
-        Assert.Equal("HelloMind-0.1.2-win-x64/", common);
+        Assert.Equal("HelloMind-0.1.3-win-x64/", common);
         Assert.Equal(Path.Combine(root, "HelloMind.exe"),
-            InstallerEngine.ResolveEntryDestination(root, common, "HelloMind-0.1.2-win-x64/HelloMind.exe"));
+            InstallerEngine.ResolveEntryDestination(root, common, "HelloMind-0.1.3-win-x64/HelloMind.exe"));
         Assert.Equal(Path.Combine(root, "app", "composeApp.jar"),
-            InstallerEngine.ResolveEntryDestination(root, common, "HelloMind-0.1.2-win-x64/app/composeApp.jar"));
-        Assert.Null(InstallerEngine.ResolveEntryDestination(root, common, "HelloMind-0.1.2-win-x64/"));
+            InstallerEngine.ResolveEntryDestination(root, common, "HelloMind-0.1.3-win-x64/app/composeApp.jar"));
+        Assert.Null(InstallerEngine.ResolveEntryDestination(root, common, "HelloMind-0.1.3-win-x64/"));
     }
 
     [Fact]
@@ -142,6 +142,72 @@ public class InstallerTests
     }
 
     [Fact]
+    public void ResolveInstallTarget_AutoCreatesOrAppendsHelloMindFolder()
+    {
+        string driveRoot = Path.GetPathRoot(Path.GetTempPath())!;
+        string expectedAtRoot = Path.Combine(driveRoot, "HelloMind");
+        Assert.Equal(expectedAtRoot, InstallerEngine.ResolveInstallTarget(driveRoot), ignoreCase: true);
+
+        string temp = Path.Combine(Path.GetTempPath(), "hm-target-test-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            // 不存在的多级路径：原样保留，安装时自动创建
+            string fresh = Path.Combine(temp, "任意目录", "我的思维导图");
+            Assert.Equal(fresh, InstallerEngine.ResolveInstallTarget(fresh));
+
+            // 空文件夹：直接安装到该文件夹
+            Directory.CreateDirectory(fresh);
+            Assert.Equal(fresh, InstallerEngine.ResolveInstallTarget(fresh));
+
+            // 有新内容的父目录：自动追加 HelloMind，而不是拒绝安装
+            string parent = Path.Combine(temp, "已有项目");
+            Directory.CreateDirectory(parent);
+            File.WriteAllText(Path.Combine(parent, "readme.txt"), "keep");
+            Assert.Equal(Path.Combine(parent, "HelloMind"), InstallerEngine.ResolveInstallTarget(parent));
+
+            // 非空父目录下已存在 HelloMind 安装：识别为覆盖升级目录
+            string existingChild = Path.Combine(parent, "HelloMind");
+            Directory.CreateDirectory(existingChild);
+            File.WriteAllBytes(Path.Combine(existingChild, "HelloMind.exe"), new byte[] { 1 });
+            Assert.Equal(existingChild, InstallerEngine.ResolveInstallTarget(existingChild));
+            Assert.Equal(existingChild, InstallerEngine.ResolveInstallTarget(parent));
+
+            // 父目录及其 HelloMind 子目录都非空且不是安装目录：给出明确错误
+            string conflictParent = Path.Combine(temp, "冲突目录");
+            string conflictChild = Path.Combine(conflictParent, "HelloMind");
+            Directory.CreateDirectory(conflictChild);
+            File.WriteAllText(Path.Combine(conflictParent, "a.txt"), "x");
+            File.WriteAllText(Path.Combine(conflictChild, "b.txt"), "y");
+            Assert.Throws<InvalidOperationException>(() => InstallerEngine.ResolveInstallTarget(conflictParent));
+        }
+        finally
+        {
+            try { if (Directory.Exists(temp)) Directory.Delete(temp, true); } catch { /* ignore */ }
+        }
+    }
+
+    [Fact]
+    public void ResolveDefaultInstallDir_UsesRegisteredLocationOnlyWhenInstallExists()
+    {
+        string temp = Path.Combine(Path.GetTempPath(), "hm-default-test-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            string portable = Path.Combine(temp, "E盘目录", "HelloMind");
+            Assert.Equal(InstallerEngine.DefaultInstallDir, InstallerEngine.ResolveDefaultInstallDir(null));
+            Assert.Equal(InstallerEngine.DefaultInstallDir, InstallerEngine.ResolveDefaultInstallDir(""));
+            Assert.Equal(InstallerEngine.DefaultInstallDir, InstallerEngine.ResolveDefaultInstallDir(portable));
+
+            Directory.CreateDirectory(portable);
+            File.WriteAllBytes(Path.Combine(portable, "HelloMind.exe"), new byte[] { 1 });
+            Assert.Equal(portable, InstallerEngine.ResolveDefaultInstallDir(portable));
+        }
+        finally
+        {
+            try { if (Directory.Exists(temp)) Directory.Delete(temp, true); } catch { /* ignore */ }
+        }
+    }
+
+    [Fact]
     public void ExtractMsiProductCode_ParsesInstallerUninstallStrings()
     {
         const string guid = "{51F916B7-B016-35C7-B317-ED9B1AEB5382}";
@@ -155,7 +221,7 @@ public class InstallerTests
     [Fact]
     public void InstallerMetadata_MatchesAppVersionAndConventions()
     {
-        Assert.Equal("0.1.2", InstallerEngine.AppVersion);
+        Assert.Equal("0.1.3", InstallerEngine.AppVersion);
         Assert.Equal(InstallerEngine.UserDataDir,
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".hellomind"));
         Assert.Equal(Path.Combine(InstallerEngine.DefaultInstallDir, "HelloMind.exe"),

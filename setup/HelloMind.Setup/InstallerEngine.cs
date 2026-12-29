@@ -41,6 +41,42 @@ public sealed class InstallerEngine
     public static string DefaultInstallDir =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "HelloMind");
 
+    /// <summary>读取当前用户卸载登记中的安装目录（新版安装器写入的 InstallLocation）。</summary>
+    public static string? ReadRegisteredInstallLocation()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(UninstallRegSubKey);
+            return key?.GetValue("InstallLocation") as string;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// 首次打开安装界面时的默认目录：如果系统里已有可用的新版安装（无论用户当初装到哪个盘），
+    /// 默认沿用该目录做覆盖升级；否则使用当前用户默认目录。
+    /// </summary>
+    public static string ResolveDefaultInstallDir(string? registeredLocation)
+    {
+        if (!string.IsNullOrWhiteSpace(registeredLocation))
+        {
+            try
+            {
+                string normalized = NormalizeDirectory(registeredLocation);
+                if (File.Exists(Path.Combine(normalized, AppExeName)))
+                    return normalized;
+            }
+            catch
+            {
+                // 登记路径损坏时回退默认目录
+            }
+        }
+        return DefaultInstallDir;
+    }
+
     /// <summary>与桌面端 AppStorage 保持一致：恢复快照与偏好保存在用户主目录的 .hellomind 中。</summary>
     public static string UserDataDir =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".hellomind");
@@ -141,6 +177,70 @@ public sealed class InstallerEngine
 
     public static string NormalizeDirectory(string path) =>
         Path.GetFullPath(path.Trim().Trim('"')).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+    /// <summary>
+    /// 把用户输入或文件夹选择器选中的路径整理成最终安装目录：
+    /// 不存在的路径原样返回（安装时自动创建）；磁盘根目录或非空父目录自动追加 HelloMind 子文件夹；
+    /// 已包含 HelloMind.exe 的目录保持原样以便覆盖升级。
+    /// </summary>
+    public static string ResolveInstallTarget(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            throw new InvalidOperationException("请输入安装位置，例如 D:\\Apps\\HelloMind。");
+
+        string normalized;
+        try
+        {
+            normalized = NormalizeDirectory(path);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            throw new InvalidOperationException("安装位置格式无效，请输入完整路径，例如 D:\\Apps\\HelloMind。");
+        }
+
+        string rootWithSep = Path.GetPathRoot(normalized) ?? string.Empty;
+        if (rootWithSep.Length == 2 && rootWithSep[1] == ':')
+            rootWithSep += Path.DirectorySeparatorChar;
+        string root = rootWithSep.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (string.Equals(normalized, root, StringComparison.OrdinalIgnoreCase))
+            return NormalizeDirectory(Path.Combine(rootWithSep, "HelloMind"));
+
+        if (!Directory.Exists(normalized))
+            return normalized;
+
+        if (File.Exists(Path.Combine(normalized, AppExeName)))
+            return normalized;
+
+        bool isEmpty;
+        try
+        {
+            isEmpty = !Directory.EnumerateFileSystemEntries(normalized).Any();
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException($"无法访问所选文件夹：{ex.Message}");
+        }
+        if (isEmpty)
+            return normalized;
+
+        // 选择的是已有内容的父目录（例如 E:\ 或 E:\Program Files (x86)）：
+        // 自动使用其下的 HelloMind 文件夹，已存在则覆盖升级，不存在则由安装程序创建。
+        string child = Path.Combine(normalized, "HelloMind");
+        if (File.Exists(Path.Combine(child, AppExeName)))
+            return child;
+        if (!Directory.Exists(child))
+            return child;
+        try
+        {
+            if (!Directory.EnumerateFileSystemEntries(child).Any())
+                return child;
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException($"无法访问子文件夹 HelloMind：{ex.Message}");
+        }
+        throw new InvalidOperationException("所选文件夹及其 HelloMind 子文件夹都不是空的。请直接输入新的安装路径，安装程序会自动创建文件夹。");
+    }
 
     /// <summary>校验安装目录：拒绝系统关键位置与非空的无关联目录。</summary>
     public static void ValidateInstallDirectory(string normalizedDir, out bool isExistingInstall)

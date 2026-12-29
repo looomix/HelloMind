@@ -12,7 +12,7 @@
 
 **HelloMind 是一款开源、免费、完全离线的思维导图软件。** 它用一套 Kotlin 代码同时构建 Windows 桌面端与 Android 端，布局引擎、渲染与文件编解码全部自研，不依赖任何第三方思维导图 SDK；没有账号体系、没有广告、没有任何网络请求，你的导图只属于你自己。
 
-> 当前版本：`v0.1.2`（与 HelloMind 界面同源的全新浅色安装/卸载向导，靛蓝 → 紫 → 珊瑚品牌色，支持自选目录、一键升级与旧版 MSI 自动迁移）· 协议：Apache-2.0
+> 当前版本：`v0.1.3`（与 HelloMind 界面同源的全新浅色安装/卸载向导，靛蓝 → 紫 → 珊瑚品牌色，支持自选目录、一键升级与旧版 MSI 自动迁移）· 协议：Apache-2.0
 
 ## 界面预览
 
@@ -155,8 +155,8 @@ gradle :composeApp:assembleRelease
 gradle :composeApp:createDistributable      # 免安装应用目录（含 HelloMind.exe）
 
 # 7. 构建 Windows 安装程序（自包含单文件 Setup，内嵌应用与轻量卸载程序）
-pwsh scripts/build_setup.ps1 -Version 0.1.2
-# 产物：build/setup/HelloMind-Setup-0.1.2-win-x64.exe
+pwsh scripts/build_setup.ps1 -Version 0.1.3
+# 产物：build/setup/HelloMind-Setup-0.1.3-win-x64.exe
 
 # 8. 运行安装器引擎单元测试（可选，需要 .NET 10 SDK）
 dotnet test setup/HelloMind.Setup.Tests/HelloMind.Setup.Tests.csproj -c Release
@@ -272,6 +272,6 @@ meta.json       # 应用名（app）、格式版本（format）、首张画布�
 - **Navigation**: wheel pans the canvas, `Ctrl`+wheel (or trackpad pinch) zooms, `Ctrl+=`/`-`/`0`/`1` zoom shortcuts, `F` centres the selected topic, double-click on blank canvas deselects, hover tooltips throughout
 - **Interop**: open & save `.hmm` (ZIP with `document.json` + `meta.json`); import & export `.xmind` (XMind 2020+ `content.json`); import & export Markdown, OPML, FreeMind `.mm`; export PNG, JPEG, SVG, PDF
 - **Privacy first**: no accounts, no ads, no network calls; the Android build does not request the `INTERNET` permission
-- **Build**: `python scripts/gen_icons.py`, then `gradle :composeApp:desktopTest`, `:composeApp:assembleDebug`, `:composeApp:createDistributable`, then `pwsh scripts/build_setup.ps1 -Version 0.1.2` for the Windows installer (requires .NET 10 SDK). See `.github/workflows/build.yml` for CI.
+- **Build**: `python scripts/gen_icons.py`, then `gradle :composeApp:desktopTest`, `:composeApp:assembleDebug`, `:composeApp:createDistributable`, then `pwsh scripts/build_setup.ps1 -Version 0.1.3` for the Windows installer (requires .NET 10 SDK). See `.github/workflows/build.yml` for CI.
 
 Licensed under Apache-2.0. Contributions are welcome!

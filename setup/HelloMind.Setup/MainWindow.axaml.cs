@@ -91,7 +91,8 @@ public partial class MainWindow : Window
 
     private void InitInstallMode()
     {
-        _installDir = InstallerEngine.DefaultInstallDir;
+        _installDir = InstallerEngine.ResolveDefaultInstallDir(InstallerEngine.ReadRegisteredInstallLocation());
+        DestText.IsReadOnly = false;
         DestText.Text = _installDir;
         ProgressLine.Labels = InstallSteps;
         StageText.Text = "准备安装";
@@ -107,6 +108,7 @@ public partial class MainWindow : Window
         HeadlineText.Text = "卸载 HelloMind";
         SubText.Text = "将移除 HelloMind 的程序文件、快捷方式与卸载登记，默认保留你的设置与恢复记录。";
         DestinationLabel.Text = "卸载位置";
+        DestText.IsReadOnly = true;
         DestText.Text = _uninstallDir;
         ChangeDirButton.IsVisible = false;
         DesktopShortcutBox.IsVisible = false;
@@ -350,10 +352,30 @@ public partial class MainWindow : Window
             if (string.IsNullOrWhiteSpace(path))
                 return;
 
-            string normalized = InstallerEngine.NormalizeDirectory(path);
+            string normalized = InstallerEngine.ResolveInstallTarget(path);
             InstallerEngine.ValidateInstallDirectory(normalized, out _);
             _installDir = normalized;
             DestText.Text = _installDir;
+            UpdateDestHint();
+            ClearDetail();
+        }
+        catch (Exception ex)
+        {
+            ShowErrorOnDetail(ex.Message);
+        }
+    }
+
+    private void DestText_LostFocus(object? sender, RoutedEventArgs e)
+    {
+        if (_uninstallMode || _phase is Phase.Installing or Phase.Uninstalling or Phase.Done or Phase.UninstallDone)
+            return;
+        try
+        {
+            string resolved = InstallerEngine.ResolveInstallTarget(DestText.Text ?? string.Empty);
+            InstallerEngine.ValidateInstallDirectory(resolved, out _);
+            _installDir = resolved;
+            if (!string.Equals(DestText.Text, resolved, StringComparison.Ordinal))
+                DestText.Text = resolved;
             UpdateDestHint();
             ClearDetail();
         }
@@ -416,6 +438,21 @@ public partial class MainWindow : Window
 
     private async Task RunInstallAsync()
     {
+        try
+        {
+            string resolved = InstallerEngine.ResolveInstallTarget(DestText.Text ?? _installDir);
+            InstallerEngine.ValidateInstallDirectory(resolved, out _);
+            _installDir = resolved;
+            if (!string.Equals(DestText.Text, resolved, StringComparison.Ordinal))
+                DestText.Text = resolved;
+        }
+        catch (Exception ex)
+        {
+            ShowErrorOnDetail(ex.Message);
+            UpdateDestHint();
+            return;
+        }
+
         _phase = Phase.Installing;
         _cancelRequested = false;
         _target = 0;
@@ -612,6 +649,7 @@ public partial class MainWindow : Window
         SecondaryButton.Content = "取消";
         SecondaryButton.IsEnabled = true;
         ChangeDirButton.IsEnabled = !_uninstallMode;
+        DestText.IsReadOnly = _uninstallMode;
         DesktopShortcutBox.IsEnabled = true;
         LaunchAfterBox.IsEnabled = true;
         RemoveDataBox.IsEnabled = true;
@@ -639,6 +677,7 @@ public partial class MainWindow : Window
         SecondaryButton.Content = "取消";
         SecondaryButton.IsEnabled = true;
         ChangeDirButton.IsEnabled = false;
+        DestText.IsReadOnly = true;
         DesktopShortcutBox.IsEnabled = false;
         LaunchAfterBox.IsEnabled = false;
         RemoveDataBox.IsEnabled = false;
@@ -654,6 +693,7 @@ public partial class MainWindow : Window
         SecondaryButton.Content = "关闭";
         SecondaryButton.IsEnabled = true;
         ChangeDirButton.IsEnabled = !_uninstallMode && _phase == Phase.Error;
+        DestText.IsReadOnly = _uninstallMode;
         DesktopShortcutBox.IsEnabled = true;
         LaunchAfterBox.IsEnabled = true;
         RemoveDataBox.IsEnabled = true;
@@ -668,6 +708,7 @@ public partial class MainWindow : Window
         SubText.Text = "HelloMind 已安装到你的电脑。随时记录灵感，离线整理每一个想法。";
         DestHint.Text = $"已安装 v{InstallerEngine.AppVersion} · 可在 Windows「设置 → 应用」中随时卸载";
         ChangeDirButton.IsEnabled = false;
+        DestText.IsReadOnly = true;
         OptionsPanel.IsVisible = false;
         OpenFolderButton.IsVisible = true;
         FootNote.IsVisible = false;
@@ -687,6 +728,7 @@ public partial class MainWindow : Window
         SubText.Text = "HelloMind 已从这台电脑移除。关闭此窗口后将自动清理安装目录。";
         DestHint.Text = removedUserData ? "已一并删除设置与恢复记录" : "设置、恢复记录与偏好已保留";
         ChangeDirButton.IsEnabled = false;
+        DestText.IsReadOnly = true;
         OptionsPanel.IsVisible = false;
         OpenFolderButton.IsVisible = false;
         FootNote.IsVisible = false;
