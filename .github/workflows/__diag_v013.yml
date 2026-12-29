@@ -8,7 +8,6 @@ on:
 
 permissions:
   contents: write
-  actions: write
 
 jobs:
   diag:
@@ -18,35 +17,27 @@ jobs:
         with:
           fetch-depth: 0
       - name: Diag
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          set -uo pipefail
-          report() {
-            { echo "=== $1 ==="; shift; echo "$@"; } > /tmp/diag.txt
-          }
-          push_diag() {
-            cp /tmp/diag.txt ./diag.txt
-            git reset --hard >/dev/null 2>&1 || true
-            git checkout -B diag-v013 >/dev/null 2>&1 || true
-            git add diag.txt
-            git -c user.name=bot -c user.email=bot@users.noreply.github.com commit -m diag >/dev/null 2>&1 || true
-            git push -f origin diag-v013 || true
-          }
-          base64 -d .github/__v013_patch.gz.b64 | gzip -d > /tmp/v013.patch 2>/tmp/diag.txt
-          echo "decode_rc=$?" >> /tmp/diag.txt
-          echo "--- check ---" >> /tmp/diag.txt
-          git apply --check -v /tmp/v013.patch >> /tmp/diag.txt 2>&1
-          echo "check_rc=$?" >> /tmp/diag.txt
-          echo "--- apply ---" >> /tmp/diag.txt
-          git apply /tmp/v013.patch >> /tmp/diag.txt 2>&1
-          echo "apply_rc=$?" >> /tmp/diag.txt
-          echo "--- status ---" >> /tmp/diag.txt
-          git status --short >> /tmp/diag.txt 2>&1
+          set +e
+          {
+            echo '=== decode ==='
+            base64 -d .github/__v013_patch.gz.b64 | gzip -d > /tmp/v013.patch
+            echo "decode_rc=$?"
+            ls -l /tmp/v013.patch
+            echo '=== check ==='
+            git apply --check -v /tmp/v013.patch 2>&1
+            echo "check_rc=$?"
+            echo '=== apply ==='
+            git apply /tmp/v013.patch 2>&1
+            echo "apply_rc=$?"
+            echo '=== status ==='
+            git status --short
+            echo '=== head ==='
+            git log -1 --oneline
+          } > /tmp/diag.txt 2>&1
           cp /tmp/diag.txt ./diag.txt
-          git reset --hard >/dev/null 2>&1 || true
-          git checkout -B diag-v013 >/dev/null 2>&1 || true
-          git add diag.txt
-          git -c user.name=bot -c user.email=bot@users.noreply.github.com commit -m diag >/dev/null 2>&1 || true
-          git push -f origin diag-v013 || true
-          exit 0
+          git reset --hard >/dev/null 2>&1
+          git checkout -B diag-v013 >/dev/null 2>&1
+          git add -f diag.txt
+          git -c user.name=bot -c user.email=bot@users.noreply.github.com commit -m diag >/dev/null 2>&1
+          git push -f origin diag-v013 2>&1
