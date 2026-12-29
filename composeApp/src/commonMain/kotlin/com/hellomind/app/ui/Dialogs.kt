@@ -15,10 +15,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -219,7 +221,7 @@ fun AboutDialog(state: com.hellomind.app.state.EditorState) {
             LogoMark(size = 72.dp)
             VSpace(12.dp)
             Wordmark(size = 26.sp)
-            Text("v0.1.4 · Apache-2.0 开源许可", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("v0.1.5 · Apache-2.0 开源许可", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             VSpace(14.dp)
             Text(
                 "一款免费、完全离线、注重设计感的开源思维导图。\n支持 8 种结构、10 套主题、${Templates.all.size} 套模板，并可与 XMind、Markdown、OPML、FreeMind 文件互通。",
@@ -414,4 +416,137 @@ fun RecoveryDialog(controller: AppController) {
         },
         dismissButton = { TextButton(onClick = { controller.discardRecovery() }) { Text("丢弃") } }
     )
+}
+
+private data class ShortcutEntry(val keys: String, val desc: String)
+private data class ShortcutGroup(val title: String, val entries: List<ShortcutEntry>)
+
+private val SHORTCUT_GROUPS = listOf(
+    ShortcutGroup(
+        "编辑",
+        listOf(
+            ShortcutEntry("Tab", "添加子主题"),
+            ShortcutEntry("Enter", "添加同级主题"),
+            ShortcutEntry("F2 / 双击", "编辑文字"),
+            ShortcutEntry("Delete", "删除所选主题"),
+            ShortcutEntry("Ctrl + Z", "撤销"),
+            ShortcutEntry("Ctrl + Y", "重做"),
+            ShortcutEntry("Ctrl + S", "保存 .hmm"),
+            ShortcutEntry("Ctrl + O", "打开文件"),
+            ShortcutEntry("Ctrl + N", "新建空白导图"),
+            ShortcutEntry("Ctrl + Shift + E", "重复上次导出")
+        )
+    ),
+    ShortcutGroup(
+        "导航与视图",
+        listOf(
+            ShortcutEntry("F", "居中并放大所选主题"),
+            ShortcutEntry("Ctrl + F", "搜索主题"),
+            ShortcutEntry("F3", "下一处匹配"),
+            ShortcutEntry("Ctrl + =", "放大"),
+            ShortcutEntry("Ctrl + -", "缩小"),
+            ShortcutEntry("Ctrl + 0", "恢复 100%"),
+            ShortcutEntry("Ctrl + 1", "适应画布"),
+            ShortcutEntry("Ctrl + 2", "适应选中分支"),
+            ShortcutEntry("F9", "专注模式（隐藏面板）"),
+            ShortcutEntry("Alt + 1", "展开 / 收起大纲"),
+            ShortcutEntry("Alt + 2", "展开 / 收起属性"),
+            ShortcutEntry("Ctrl + Shift + D", "切换浅色 / 深色界面"),
+            ShortcutEntry("? / F1", "打开本快捷键面板"),
+            ShortcutEntry("Esc", "取消 / 返回 / 关闭")
+        )
+    ),
+    ShortcutGroup(
+        "鼠标与触控板",
+        listOf(
+            ShortcutEntry("滚轮", "以指针为中心缩放"),
+            ShortcutEntry("Shift + 滚轮", "横向平移画布"),
+            ShortcutEntry("中键拖拽", "平移画布"),
+            ShortcutEntry("左键空白拖拽", "平移画布"),
+            ShortcutEntry("右键空白拖拽", "框选区域缩放"),
+            ShortcutEntry("鼠标侧键", "视图后退 / 前进"),
+            ShortcutEntry("Alt + ← / →", "视图后退 / 前进"),
+            ShortcutEntry("双指滑动", "平移画布"),
+            ShortcutEntry("双指捏合", "缩放画布"),
+            ShortcutEntry("右键主题", "打开主题快捷菜单"),
+            ShortcutEntry("双击空白", "取消选择")
+        )
+    )
+)
+
+@Composable
+fun ShortcutsDialog(state: com.hellomind.app.state.EditorState) {
+    if (!state.showShortcuts) return
+    Dialog(
+        onDismissRequest = { state.showShortcuts = false },
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            Modifier.fillMaxWidth(0.93f).widthIn(max = 760.dp).heightIn(max = 700.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f), RoundedCornerShape(24.dp))
+                .padding(horizontal = 24.dp, vertical = 20.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("快捷键与操作", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        HSpace(10.dp)
+                        Box(
+                            Modifier.clip(RoundedCornerShape(50))
+                                .background(Brand.Indigo.copy(alpha = 0.12f))
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text("按 ? 或 F1 随时打开", fontSize = 10.5.sp, color = Brand.Indigo, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    Text("HelloMind 桌面端常用键盘、鼠标与触控板操作", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                ToolButton("关闭", onClick = { state.showShortcuts = false })
+            }
+            VSpace(14.dp)
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                SHORTCUT_GROUPS.forEach { group ->
+                    SectionLabel(group.title)
+                    group.entries.chunked(2).forEach { pair ->
+                        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            pair.forEach { entry ->
+                                ShortcutRow(entry, Modifier.weight(1f))
+                            }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                    VSpace(8.dp)
+                }
+                Box(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp).height(1.dp).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)))
+                VSpace(10.dp)
+                Text(
+                    "提示：小地图在画布右上角，点击或拖动即可快速跳转；缩放条上的百分比可展开 50%–200% 预设。",
+                    fontSize = 11.5.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShortcutRow(entry: ShortcutEntry, modifier: Modifier = Modifier) {
+    Row(
+        modifier.clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(entry.desc, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+        HSpace(8.dp)
+        Box(
+            Modifier.clip(RoundedCornerShape(7.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.8f), RoundedCornerShape(7.dp))
+                .padding(horizontal = 7.dp, vertical = 3.dp)
+        ) {
+            Text(entry.keys, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f))
+        }
+    }
 }

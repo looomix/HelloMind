@@ -53,6 +53,7 @@ class EditorState(
     var screen by mutableStateOf(Screen.HOME)
     var showTemplates by mutableStateOf(false)
     var showAbout by mutableStateOf(false)
+    var showShortcuts by mutableStateOf(false)
 
     private val rawPrefs: String? =
         if (!persistEnabled) null else runCatching { AppStorage.readPrefs() }.getOrNull()
@@ -73,6 +74,11 @@ class EditorState(
     var inspectorWidthDp by mutableStateOf((storedPrefs?.inspectorWidthDp ?: DEFAULT_INSPECTOR_DP).coerceIn(MIN_PANEL_DP, MAX_PANEL_DP))
     var lastExportExt by mutableStateOf(storedPrefs?.lastExportExt)
 
+    /** Explicit light/dark override for app chrome: "auto" follows the active map theme. */
+    var chromeTheme by mutableStateOf(storedPrefs?.chromeTheme ?: "auto")
+    var lastDir by mutableStateOf(storedPrefs?.lastDir)
+    var recentFiles by mutableStateOf(storedPrefs?.recentFiles ?: emptyList())
+
     /** Mirrors the editor's narrow-window layout flag so shortcuts and toggles agree with the UI. */
     var narrowWindow by mutableStateOf(false)
     /** Layout auto-collapsed the inspector because the window became narrow; restore it when it widens. */
@@ -89,6 +95,9 @@ class EditorState(
     var zoomOutToken by mutableStateOf(0)
     var zoomResetToken by mutableStateOf(0)
     var focusSelectedToken by mutableStateOf(0)
+    var fitSelectedToken by mutableStateOf(0)
+    var viewportBackToken by mutableStateOf(0)
+    var viewportForwardToken by mutableStateOf(0)
     /** True while the canvas has had no pointer activity for a couple of seconds (floating chrome fades). */
     var canvasIdle by mutableStateOf(false)
 
@@ -161,9 +170,76 @@ class EditorState(
             showInspector = restore?.second ?: showInspector,
             outlineWidthDp = outlineWidthDp,
             inspectorWidthDp = inspectorWidthDp,
-            lastExportExt = lastExportExt
+            lastExportExt = lastExportExt,
+            chromeTheme = chromeTheme,
+            lastDir = lastDir,
+            recentFiles = recentFiles
         )
         runCatching { AppStorage.writePrefs(UiPrefsCodec.encode(p)) }
+    }
+
+    /** True when the current chrome (home/editor + theme override) should render dark. */
+    fun effectiveDarkChrome(): Boolean = when (chromeTheme) {
+        "dark" -> true
+        "light" -> false
+        else -> screen == Screen.EDITOR && theme.dark
+    }
+
+    /** Ctrl+Shift+D / toolbar button: flip explicitly to the opposite of the current look. */
+    fun toggleChromeTheme() {
+        chromeTheme = if (effectiveDarkChrome()) "light" else "dark"
+        persistPrefs()
+        toast(if (chromeTheme == "dark") "已切换为深色界面" else "已切换为浅色界面")
+    }
+
+    fun restoreAutoChromeTheme() {
+        if (chromeTheme == "auto") return
+        chromeTheme = "auto"
+        persistPrefs()
+        toast("界面主题已恢复为跟随导图")
+    }
+
+    /** Remember the directory of the last opened/saved/exported file for the next picker. */
+    fun noteLastDir(path: String?) {
+        val dir = parentDirOf(path) ?: return
+        if (dir == lastDir) return
+        lastDir = dir
+        persistPrefs()
+    }
+
+    /** Record an openable document in the home screen's recent list. Desktop paths only. */
+    fun addRecent(name: String, path: String?, title: String? = null) {
+        if (path.isNullOrBlank()) return
+        val entry = RecentFile(
+            name = name.ifBlank { path.substringAfterLast('/').substringAfterLast('\\') },
+            path = path,
+            title = title?.takeIf { it.isNotBlank() } ?: name.substringBeforeLast('.'),
+            openedAt = nowMillis()
+        )
+        recentFiles = (listOf(entry) + recentFiles.filterNot { it.path == path })
+            .take(UiPrefsCodec.MAX_RECENT)
+        noteLastDir(path)
+        persistPrefs()
+    }
+
+    fun removeRecent(path: String) {
+        if (recentFiles.none { it.path == path }) return
+        recentFiles = recentFiles.filterNot { it.path == path }
+        persistPrefs()
+    }
+
+    fun clearRecentFiles() {
+        if (recentFiles.isEmpty()) return
+        recentFiles = emptyList()
+        persistPrefs()
+        toast("已清空最近打开")
+    }
+
+    private fun parentDirOf(path: String?): String? {
+        if (path.isNullOrBlank()) return null
+        val cut = maxOf(path.lastIndexOf('/'), path.lastIndexOf('\\'))
+        if (cut <= 0) return null
+        return path.substring(0, cut).ifBlank { null }
     }
 
     /** Manual toggle from the top bar or shortcut. Leaves focus mode if it was active. */
@@ -273,6 +349,15 @@ class EditorState(
 
     fun requestFocusSelected() {
         if (selectedId != null) focusSelectedToken++
+    }
+
+    /** Ctrl+2 / zoom bar: frame the selected topic and its visible branch. */
+    fun requestFitSelected() {
+        if (selectedId == null) {
+            toast("请先选择一个主题，再适应选中分支")
+            return
+        }
+        fitSelectedToken++
     }
 
     // ------------------------------------------------------------------ history
@@ -386,7 +471,7 @@ class EditorState(
         fitToken++
     }
 
-    fun openDoc(name: String, newDoc: MindMapDoc) {
+    fun openDoc(name: String, newDoc: MindMapDoc, path: String? = null) {
         doc = newDoc
         savedDoc = newDoc
         sheetIndex = 0
@@ -402,6 +487,7 @@ class EditorState(
         screen = Screen.EDITOR
         showTemplates = false
         fitToken++
+        if (path != null) addRecent(name, path, sheet.title)
         toast("已打开 $name")
     }
 
@@ -447,12 +533,13 @@ class EditorState(
         screen = Screen.HOME
     }
 
-    fun markSaved(name: String) {
+    fun markSaved(name: String, path: String? = null, title: String? = null) {
         fileName = name
         savedDoc = doc
         dirty = false
         savedAt = nowMillis()
         lastCoalesceKey = null
+        if (path != null) addRecent(name, path, title ?: sheet.title)
         toast("已保存：$name")
     }
 

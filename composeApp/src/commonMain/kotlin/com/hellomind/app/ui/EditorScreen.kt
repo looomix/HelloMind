@@ -15,7 +15,9 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -94,7 +96,7 @@ fun EditorScreen(
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        val compact = maxWidth < 1160.dp
+        val compact = maxWidth < 1240.dp
         val phone = maxWidth < 640.dp
         val singlePanel = maxWidth < 1100.dp
 
@@ -421,6 +423,7 @@ private fun EditorTopBar(
     var exportOpen by remember { mutableStateOf(false) }
     var moreOpen by remember { mutableStateOf(false) }
     val savedTime = state.savedAt?.let { formatClock(it) }
+    val dark = state.effectiveDarkChrome()
     val titleTip = buildString {
         append("点击重命名 · Ctrl+S 保存为 ")
         append(state.saveTargetName())
@@ -478,47 +481,69 @@ private fun EditorTopBar(
             HSpace(8.dp)
             if (!compact) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    SearchBox(state, matchCount, matchIndex, width = 236.dp, onStep = onSearchStep)
+                    SearchBox(state, matchCount, matchIndex, width = 220.dp, onStep = onSearchStep)
+                    HSpace(6.dp)
+                    ToolGroup {
+                        HoverTip("撤销（Ctrl+Z）") {
+                            ToolButton("撤销", icon = "↶", onClick = { state.undo() }, enabled = state.canUndo)
+                        }
+                        HoverTip("重做（Ctrl+Y / Ctrl+Shift+Z）") {
+                            ToolButton("重做", icon = "↷", onClick = { state.redo() }, enabled = state.canRedo)
+                        }
+                    }
                     HSpace(4.dp)
-                    HoverTip("撤销（Ctrl+Z）") {
-                        ToolButton("撤销", onClick = { state.undo() }, enabled = state.canUndo)
-                    }
-                    HoverTip("重做（Ctrl+Y / Ctrl+Shift+Z）") {
-                        ToolButton("重做", onClick = { state.redo() }, enabled = state.canRedo)
-                    }
-                    VDivider()
-                    HoverTip("保存当前导图（Ctrl+S）") {
-                        ToolButton("保存", onClick = onSave, accent = Brand.Indigo)
-                    }
-                    HoverTip("打开模板中心") {
-                        ToolButton("模板", onClick = { state.showTemplates = true })
-                    }
-                    Box {
-                        HoverTip("导出为图片 / 文档 / Xmind（Ctrl+Shift+E 重复上次格式）") {
-                            ToolButton("导出 ▾", onClick = { exportOpen = true })
+                    ToolGroup {
+                        HoverTip("保存当前导图（Ctrl+S）") {
+                            ToolButton("保存", icon = "✓", onClick = onSave, accent = Brand.Indigo, filled = true)
                         }
-                        ExportMenu(exportOpen, { exportOpen = false }, onExport, state.lastExportExt)
-                    }
-                    VDivider()
-                    HoverTip(if (state.showOutline) "点击收起大纲视图（Alt+1）" else "点击展开大纲视图（Alt+1）") {
-                        ToolButton("大纲", onClick = { state.toggleOutlinePanel() }, active = state.showOutline)
-                    }
-                    HoverTip(if (state.showInspector) "点击收起属性面板（Alt+2）" else "点击展开属性面板（Alt+2）") {
-                        ToolButton("属性", onClick = { state.toggleInspectorPanel() }, active = state.showInspector)
-                    }
-                    Box {
-                        HoverTip("更多：新建 / 打开 / 导入 / 专注模式 / 关于（F9）") {
-                            ToolButton("更多 ⋯", onClick = { moreOpen = true })
+                        HoverTip("打开模板中心") {
+                            ToolButton("模板", icon = "▦", onClick = { state.showTemplates = true })
                         }
-                        DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
-                            MenuItem("＋ 新建导图", "Ctrl+N") { moreOpen = false; onNew() }
-                            MenuItem("打开文件…", "Ctrl+O") { moreOpen = false; onOpen() }
-                            MenuItem("导入文件…", "") { moreOpen = false; onImport() }
-                            MenuDivider()
-                            MenuItem("专注模式（隐藏两侧面板）", "F9") { moreOpen = false; state.toggleFocusMode() }
-                            MenuDivider()
-                            MenuItem("关于 HelloMind", "") { moreOpen = false; state.showAbout = true }
-                            MenuItem("返回主页", "") { moreOpen = false; onHome() }
+                        Box {
+                            HoverTip("导出为图片 / 文档 / Xmind（Ctrl+Shift+E 重复上次格式）") {
+                                ToolButton("导出", icon = "↗", onClick = { exportOpen = true })
+                            }
+                            ExportMenu(exportOpen, { exportOpen = false }, onExport, state.lastExportExt)
+                        }
+                    }
+                    HSpace(4.dp)
+                    ToolGroup {
+                        HoverTip(if (state.showOutline) "点击收起大纲视图（Alt+1）" else "点击展开大纲视图（Alt+1）") {
+                            ToolButton("大纲", icon = "☰", onClick = { state.toggleOutlinePanel() }, active = state.showOutline)
+                        }
+                        HoverTip(if (state.showInspector) "点击收起属性面板（Alt+2）" else "点击展开属性面板（Alt+2）") {
+                            ToolButton("属性", icon = "⚙", onClick = { state.toggleInspectorPanel() }, active = state.showInspector)
+                        }
+                    }
+                    HSpace(4.dp)
+                    ToolGroup {
+                        HoverTip("切换浅色 / 深色界面（Ctrl+Shift+D）") {
+                            ToolButton(
+                                if (dark) "浅色" else "深色",
+                                icon = if (dark) "☀" else "☾",
+                                onClick = { state.toggleChromeTheme() }
+                            )
+                        }
+                        Box {
+                            HoverTip("更多：新建 / 打开 / 导入 / 快捷键 / 关于") {
+                                ToolButton("更多", icon = "⋯", onClick = { moreOpen = true })
+                            }
+                            DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
+                                MenuItem("＋ 新建导图", "Ctrl+N") { moreOpen = false; onNew() }
+                                MenuItem("打开文件…", "Ctrl+O") { moreOpen = false; onOpen() }
+                                MenuItem("导入文件…", "") { moreOpen = false; onImport() }
+                                MenuDivider()
+                                MenuItem("快捷键与操作帮助…", "? / F1") { moreOpen = false; state.showShortcuts = true }
+                                MenuItem("切换浅色 / 深色界面", "Ctrl+Shift+D") { moreOpen = false; state.toggleChromeTheme() }
+                                if (state.chromeTheme != "auto") {
+                                    MenuItem("界面主题跟随导图", "") { moreOpen = false; state.restoreAutoChromeTheme() }
+                                }
+                                MenuDivider()
+                                MenuItem("专注模式（隐藏两侧面板）", "F9") { moreOpen = false; state.toggleFocusMode() }
+                                MenuDivider()
+                                MenuItem("关于 HelloMind", "") { moreOpen = false; state.showAbout = true }
+                                MenuItem("返回主页", "") { moreOpen = false; onHome() }
+                            }
                         }
                     }
                 }
@@ -553,9 +578,17 @@ private fun EditorTopBar(
                     ToolButton("导出 ▾", onClick = { exportOpen = true })
                     ExportMenu(exportOpen, { exportOpen = false }, onExport, state.lastExportExt)
                 }
-                ToolButton("模板", onClick = { state.showTemplates = true })
-                ToolButton("更多 ⋯", onClick = { moreOpen = true })
+                ToolButton("模板", icon = "▦", onClick = { state.showTemplates = true })
+                ToolButton("更多", icon = "⋯", onClick = { moreOpen = true })
+                ToolButton(if (dark) "浅色" else "深色", icon = if (dark) "☀" else "☾", onClick = { state.toggleChromeTheme() })
+                ToolButton("快捷键", icon = "?", onClick = { state.showShortcuts = true })
                 DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
+                    MenuItem("快捷键与操作帮助…", "? / F1") { moreOpen = false; state.showShortcuts = true }
+                    MenuItem("切换浅色 / 深色界面", "Ctrl+Shift+D") { moreOpen = false; state.toggleChromeTheme() }
+                    if (state.chromeTheme != "auto") {
+                        MenuItem("界面主题跟随导图", "") { moreOpen = false; state.restoreAutoChromeTheme() }
+                    }
+                    MenuDivider()
                     MenuItem("专注模式（隐藏两侧面板）", "F9") { moreOpen = false; state.toggleFocusMode() }
                     MenuItem("关于 HelloMind", "") { moreOpen = false; state.showAbout = true }
                 }
@@ -563,6 +596,21 @@ private fun EditorTopBar(
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)))
     }
+}
+
+@Composable
+private fun ToolGroup(content: @Composable RowScope.() -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f))
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), shape)
+            .padding(horizontal = 3.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        content = content
+    )
 }
 
 @Composable
@@ -724,7 +772,7 @@ private fun StatusBar(state: EditorState, matchCount: Int, showHints: Boolean) {
         }
         if (showHints) {
             Text(
-                "双击编辑 · Tab 子主题 · Enter 同级 · F2 编辑 · F 居中 · F9 专注 · 滚轮缩放",
+                "双击编辑 · Tab 子主题 · Enter 同级 · F2 编辑 · F 居中 · 滚轮缩放 · ? 快捷键",
                 fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )

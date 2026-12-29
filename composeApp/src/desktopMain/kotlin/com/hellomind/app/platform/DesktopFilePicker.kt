@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.hellomind.app.state.UiPrefsCodec
 import com.hellomind.app.ui.Brand
 import com.hellomind.app.ui.HSpace
 import com.hellomind.app.ui.HoverTip
@@ -81,7 +82,7 @@ internal class PickerRequest(
 
 internal class DesktopFileGate(
     private val scope: CoroutineScope,
-    val startDir: File
+    var startDir: File
 ) : FileGate {
     var pending by mutableStateOf<PickerRequest?>(null)
         private set
@@ -95,12 +96,14 @@ internal class DesktopFileGate(
     fun complete(file: File) {
         val request = pending
         pending = null
-        request?.onConfirm?.invoke(file)
+        val canonical = runCatching { file.canonicalFile }.getOrElse { file }
+        canonical.parentFile?.takeIf { it.isDirectory }?.let { startDir = it }
+        request?.onConfirm?.invoke(canonical)
     }
 
     override fun openFile(
         extensions: List<String>,
-        onResult: (name: String, bytes: ByteArray) -> Unit,
+        onResult: (name: String, bytes: ByteArray, path: String?) -> Unit,
         onError: (String) -> Unit
     ) {
         if (pending != null) {
@@ -117,8 +120,8 @@ internal class DesktopFileGate(
             confirmLabel = "打开",
             onConfirm = { file ->
                 scope.launch {
-                    val result = withContext(Dispatchers.IO) { runCatching { file.name to file.readBytes() } }
-                    result.onSuccess { (name, bytes) -> onResult(name, bytes) }
+                    val result = withContext(Dispatchers.IO) { runCatching { Triple(file.name, file.readBytes(), file.absolutePath) } }
+                    result.onSuccess { (name, bytes, path) -> onResult(name, bytes, path) }
                         .onFailure { t -> onError("无法读取文件：${t.message ?: "未知错误"}") }
                 }
             },
@@ -129,7 +132,7 @@ internal class DesktopFileGate(
     override fun saveFile(
         suggestedName: String,
         bytes: ByteArray,
-        onDone: (Boolean) -> Unit,
+        onDone: (Boolean, String?) -> Unit,
         onError: (String) -> Unit
     ) {
         if (pending != null) {
@@ -158,13 +161,14 @@ internal class DesktopFileGate(
                                     runCatching { tmp.copyTo(file, overwrite = true) }
                                     runCatching { tmp.delete() }
                                 }
+                            file.absolutePath
                         }
                     }
-                    result.onSuccess { onDone(true) }
+                    result.onSuccess { path -> onDone(true, path) }
                         .onFailure { t -> onError("保存失败：${t.message ?: "无法写入文件"}") }
                 }
             },
-            onCancel = { onDone(false) }
+            onCancel = { onDone(false, null) }
         )
     }
 
@@ -172,7 +176,7 @@ internal class DesktopFileGate(
         suggestedName: String,
         mime: String,
         bytes: ByteArray,
-        onDone: (Boolean) -> Unit,
+        onDone: (Boolean, String?) -> Unit,
         onError: (String) -> Unit
     ) {
         saveFile(suggestedName, bytes, onDone, onError)
@@ -184,7 +188,12 @@ actual fun rememberFileGate(): FileGate {
     val scope = rememberCoroutineScope()
     return remember(scope) {
         val home = File(System.getProperty("user.home") ?: ".")
-        val start = File(home, "Documents").takeIf { it.isDirectory } ?: home
+        val remembered = runCatching {
+            AppStorage.readPrefs()?.let { UiPrefsCodec.decode(it)?.lastDir }
+        }.getOrNull()
+        val start = remembered?.let { File(it) }?.takeIf { it.isDirectory }
+            ?: File(home, "Documents").takeIf { it.isDirectory }
+            ?: home
         DesktopFileGate(scope, start)
     }
 }

@@ -780,4 +780,78 @@ class CoreTest {
         assertEquals(EditorState.MIN_PANEL_DP, bad.inspectorWidthDp)
         assertEquals("png", bad.lastExportExt)
     }
+
+    @Test
+    fun recentFilesAndLastDirectoryDedupeAndCap() {
+        val st = EditorState(persistEnabled = false)
+        st.openDoc("plan.hmm", MindMapDoc(sheets = listOf(sampleSheet())), path = "C:\\docs\\plan.hmm")
+        assertEquals("C:\\docs", st.lastDir)
+        assertEquals(1, st.recentFiles.size)
+        assertEquals("plan.hmm", st.recentFiles.first().name)
+        st.addRecent("notes.xmind", "D:\\work\\notes.xmind", "Notes")
+        assertEquals("D:\\work", st.lastDir)
+        assertEquals(2, st.recentFiles.size)
+        // Re-opening the first file moves it to the top instead of duplicating.
+        st.openDoc("plan.hmm", MindMapDoc(sheets = listOf(sampleSheet())), path = "C:\\docs\\plan.hmm")
+        assertEquals(2, st.recentFiles.size)
+        assertEquals("plan.hmm", st.recentFiles.first().name)
+        // Missing paths are pruned, and the list never exceeds the cap.
+        st.removeRecent("C:\\docs\\plan.hmm")
+        assertEquals(1, st.recentFiles.size)
+        repeat(20) { i -> st.addRecent("f$i.hmm", "C:\\tmp\\f$i.hmm", "F$i") }
+        assertEquals(com.hellomind.app.state.UiPrefsCodec.MAX_RECENT, st.recentFiles.size)
+        st.clearRecentFiles()
+        assertTrue(st.recentFiles.isEmpty())
+    }
+
+    @Test
+    fun chromeThemeToggleAndAutoFollow() {
+        val st = EditorState(persistEnabled = false)
+        assertEquals("auto", st.chromeTheme)
+        assertFalse(st.effectiveDarkChrome())
+
+        st.openDoc("night.hmm", MindMapDoc(sheets = listOf(sampleSheet().copy(themeId = "midnight"))))
+        assertTrue(st.effectiveDarkChrome())
+        st.toggleChromeTheme()
+        assertEquals("light", st.chromeTheme)
+        assertFalse(st.effectiveDarkChrome())
+        st.toggleChromeTheme()
+        assertEquals("dark", st.chromeTheme)
+        assertTrue(st.effectiveDarkChrome())
+        st.restoreAutoChromeTheme()
+        assertEquals("auto", st.chromeTheme)
+        assertTrue(st.effectiveDarkChrome())
+        st.discardToHome()
+        assertFalse(st.effectiveDarkChrome())
+    }
+
+    @Test
+    fun fitSelectedRequiresSelectionAndBumpsToken() {
+        val st = EditorState(persistEnabled = false)
+        st.selectedId = null
+        st.requestFitSelected()
+        assertEquals(0, st.fitSelectedToken)
+        assertTrue(st.toast?.contains("请先选择") == true)
+        val child = st.sheet.root.children.first()
+        st.select(child.id)
+        st.requestFitSelected()
+        assertEquals(1, st.fitSelectedToken)
+    }
+
+    @Test
+    fun preferencesRoundTripChromeAndRecents() {
+        val prefs = com.hellomind.app.state.UiPrefs(
+            chromeTheme = "dark",
+            lastDir = "C:\\docs",
+            recentFiles = listOf(com.hellomind.app.state.RecentFile("a.hmm", "C:\\docs\\a.hmm", "Plan", 123L))
+        )
+        val decoded = com.hellomind.app.state.UiPrefsCodec.decode(com.hellomind.app.state.UiPrefsCodec.encode(prefs))
+        assertEquals(prefs, decoded)
+        val bad = com.hellomind.app.state.UiPrefsCodec.decode(
+            """{"chromeTheme":"neon","recentFiles":[{"name":"a","path":""},{"name":"b","path":"C:\\b.hmm"}]}"""
+        )
+        assertEquals(null, bad?.chromeTheme)
+        assertEquals(1, bad?.recentFiles?.size)
+        assertEquals("C:\\b.hmm", bad?.recentFiles?.first()?.path)
+    }
 }

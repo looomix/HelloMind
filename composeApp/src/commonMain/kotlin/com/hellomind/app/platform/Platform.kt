@@ -34,14 +34,33 @@ expect object AppStorage {
 expect fun formatClock(millis: Long): String
 
 /**
- * File dialogs / document providers (desktop: JFileChooser, Android: Storage Access Framework).
- * Contract: onDone(true) = saved, onDone(false) = cancelled, onError(msg) = failed (not followed by onDone).
+ * File dialogs / document providers (desktop: in-app branded Compose picker, Android: Storage Access Framework).
+ * Contract: onDone(true, path) = saved (path is null on Android), onDone(false, null) = cancelled,
+ * onError(msg) = failed (not followed by onDone).
  */
 interface FileGate {
-    fun openFile(extensions: List<String>, onResult: (name: String, bytes: ByteArray) -> Unit, onError: (String) -> Unit = {})
-    fun saveFile(suggestedName: String, bytes: ByteArray, onDone: (Boolean) -> Unit = {}, onError: (String) -> Unit = {})
-    fun exportFile(suggestedName: String, mime: String, bytes: ByteArray, onDone: (Boolean) -> Unit = {}, onError: (String) -> Unit = {})
+    fun openFile(
+        extensions: List<String>,
+        onResult: (name: String, bytes: ByteArray, path: String?) -> Unit,
+        onError: (String) -> Unit = {}
+    )
+    fun saveFile(
+        suggestedName: String,
+        bytes: ByteArray,
+        onDone: (Boolean, String?) -> Unit = { _, _ -> },
+        onError: (String) -> Unit = {}
+    )
+    fun exportFile(
+        suggestedName: String,
+        mime: String,
+        bytes: ByteArray,
+        onDone: (Boolean, String?) -> Unit = { _, _ -> },
+        onError: (String) -> Unit = {}
+    )
 }
+
+/** Read a local file by absolute path (desktop) so recent-file cards can reopen it directly. */
+expect fun readLocalFile(path: String): ByteArray?
 
 @Composable
 expect fun rememberFileGate(): FileGate

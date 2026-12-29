@@ -21,7 +21,9 @@ import com.hellomind.app.model.TemplateInfo
 import com.hellomind.app.model.Templates
 import com.hellomind.app.platform.AppStorage
 import com.hellomind.app.platform.FileGate
+import com.hellomind.app.platform.readLocalFile
 import com.hellomind.app.state.EditorState
+import com.hellomind.app.state.RecentFile
 import com.hellomind.app.state.Screen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -167,17 +169,41 @@ class AppController(
             state.toast("文件功能尚未就绪")
             return
         }
-        g.openFile(OPEN_EXTENSIONS, onResult = { name, bytes -> parseAsync(name, bytes) }, onError = { msg -> state.toast(msg) })
+        g.openFile(OPEN_EXTENSIONS, onResult = { name, bytes, path -> parseAsync(name, bytes, path) }, onError = { msg -> state.toast(msg) })
     }
 
-    private fun parseAsync(name: String, bytes: ByteArray) {
+    /** A file dropped onto the desktop window or opened from a recent-file card. */
+    fun openExternal(name: String, bytes: ByteArray, path: String? = null) {
+        guard { parseAsync(name, bytes, path) }
+    }
+
+    fun openRecent(entry: RecentFile) {
+        if (entry.path.isBlank()) {
+            state.toast("无法定位该文件，请重新打开")
+            return
+        }
+        guard {
+            scope.launch {
+                val res = withContext(Dispatchers.Default) { runCatching { readLocalFile(entry.path) } }
+                val bytes = res.getOrNull()
+                if (bytes == null) {
+                    state.removeRecent(entry.path)
+                    state.toast("文件已被移动或删除：${entry.name}")
+                } else {
+                    parseAsync(entry.name, bytes, entry.path)
+                }
+            }
+        }
+    }
+
+    private fun parseAsync(name: String, bytes: ByteArray, path: String? = null) {
         scope.launch {
             val res = withContext(Dispatchers.Default) { runCatching { DocCodec.parseAny(name, bytes) } }
             res.onSuccess { doc ->
                 if (doc == null || doc.sheets.isEmpty()) {
                     state.toast("无法识别该文件：$name（支持 .hmm / .xmind / .md / .opml / .mm）")
                 } else {
-                    state.openDoc(name, doc)
+                    state.openDoc(name, doc, path)
                     clearSnapshotAsync()
                 }
             }.onFailure { t ->
@@ -206,9 +232,11 @@ class AppController(
         g.saveFile(
             name,
             bytes,
-            onDone = { ok ->
+            onDone = { ok, path ->
                 if (ok) {
-                    state.markSaved(name)
+                    // The picker lets the user rename the file, so reflect the name actually written.
+                    val savedName = path?.substringAfterLast('/')?.substringAfterLast('\\')?.takeIf { it.isNotBlank() } ?: name
+                    state.markSaved(savedName, path, state.sheet.title)
                     clearSnapshotAsync()
                 } else {
                     state.toast("已取消保存")
@@ -255,9 +283,13 @@ class AppController(
                     fileName,
                     kind.mime,
                     bytes,
-                    onDone = { ok ->
-                        if (ok) state.noteExported(kind.ext)
-                        state.toast(if (ok) "已导出 ${kind.label}：$fileName" else "已取消导出")
+                    onDone = { ok, path ->
+                        if (ok) {
+                            state.noteExported(kind.ext)
+                            state.noteLastDir(path)
+                        }
+                        val outName = path?.substringAfterLast('/')?.substringAfterLast('\\')?.takeIf { it.isNotBlank() } ?: fileName
+                        state.toast(if (ok) "已导出 ${kind.label}：$outName" else "已取消导出")
                     },
                     onError = { msg -> state.toast("导出失败：$msg") }
                 )
@@ -277,19 +309,26 @@ class AppController(
 
     fun handleKey(e: KeyEvent): Boolean {
         if (e.type != KeyEventType.KeyDown) return false
+        if (state.showShortcuts) {
+            if (e.key == Key.Escape) { state.showShortcuts = false; return true }
+            return false
+        }
         if (showUnsaved || showRename || pendingRecovery != null) return false
         if (state.showTemplates || state.showAbout) return false
         val ctrl = e.isCtrlPressed
         val shift = e.isShiftPressed
         val alt = e.isAltPressed
+        // Global chrome toggle works on both home and editor, even while a field has focus.
+        if (ctrl && shift && e.key == Key.D) { state.toggleChromeTheme(); return true }
         if (state.screen == Screen.HOME) {
             return when {
                 ctrl && e.key == Key.N -> { newBlank(); true }
                 ctrl && e.key == Key.O -> { open(); true }
+                (shift && e.key == Key.Slash) || e.key == Key.F1 -> { state.showShortcuts = true; true }
                 else -> false
             }
         }
-        // File / search shortcuts work even while a field on the editor page has focus.
+        // File / search / chrome shortcuts work even while a field on the editor page has focus.
         if (ctrl && e.key == Key.S) { doSave(); return true }
         if (ctrl && e.key == Key.O) { open(); return true }
         if (ctrl && e.key == Key.N) { newBlank(); return true }
@@ -298,12 +337,16 @@ class AppController(
         if (e.key == Key.F3) { state.requestSearchStep(!shift); return true }
         if (state.editingId != null || state.inputFocusCount > 0) return false
         return when {
+            (shift && e.key == Key.Slash) || e.key == Key.F1 -> { state.showShortcuts = true; true }
             ctrl && alt && e.key == Key.One -> { state.toggleOutlinePanel(); true }
             ctrl && alt && e.key == Key.Two -> { state.toggleInspectorPanel(); true }
             ctrl && e.key == Key.Equals -> { state.zoomInToken++; true }
             ctrl && e.key == Key.Minus -> { state.zoomOutToken++; true }
             ctrl && e.key == Key.Zero -> { state.zoomResetToken++; true }
             ctrl && e.key == Key.One -> { state.requestFit(); true }
+            ctrl && !alt && e.key == Key.Two -> { state.requestFitSelected(); true }
+            alt && e.key == Key.DirectionLeft -> { state.viewportBackToken++; true }
+            alt && e.key == Key.DirectionRight -> { state.viewportForwardToken++; true }
             alt && e.key == Key.One -> { state.toggleOutlinePanel(); true }
             alt && e.key == Key.Two -> { state.toggleInspectorPanel(); true }
             ctrl && e.key == Key.Z && shift -> { state.redo(); true }

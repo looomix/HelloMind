@@ -91,6 +91,8 @@ actual fun platformName(): String = "Android"
 
 actual fun nowMillis(): Long = System.currentTimeMillis()
 
+actual fun readLocalFile(path: String): ByteArray? = null
+
 actual fun openUrl(url: String): Boolean {
     return runCatching {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -199,7 +201,7 @@ private class PendingOpen(
 
 private class PendingSave(
     val bytes: ByteArray,
-    val onDone: (Boolean) -> Unit,
+    val onDone: (Boolean, String?) -> Unit,
     val onError: (String) -> Unit
 )
 
@@ -243,7 +245,7 @@ actual fun rememberFileGate(): FileGate {
         if (p == null) return@rememberLauncherForActivityResult
         val uri = result.data?.data
         if (result.resultCode != Activity.RESULT_OK || uri == null) {
-            p.onDone(false)
+            p.onDone(false, null)
             return@rememberLauncherForActivityResult
         }
         scope.launch {
@@ -254,7 +256,7 @@ actual fun rememberFileGate(): FileGate {
                 }.exceptionOrNull()
             }
             main.post {
-                if (err == null) p.onDone(true) else p.onError("保存失败：${err.message ?: "无法写入文件"}")
+                if (err == null) p.onDone(true, null) else p.onError("保存失败：${err.message ?: "无法写入文件"}")
             }
         }
     }
@@ -263,14 +265,14 @@ actual fun rememberFileGate(): FileGate {
         object : FileGate {
             override fun openFile(
                 extensions: List<String>,
-                onResult: (name: String, bytes: ByteArray) -> Unit,
+                onResult: (name: String, bytes: ByteArray, path: String?) -> Unit,
                 onError: (String) -> Unit
             ) {
                 if (pendingOpen != null || pendingSave != null) {
                     onError("请先完成当前的文件操作")
                     return
                 }
-                pendingOpen = PendingOpen(onResult, onError)
+                pendingOpen = PendingOpen({ name, bytes -> onResult(name, bytes, null) }, onError)
                 val types = extensions.map { mimeOf(it) }.distinct().toTypedArray()
                 openLauncher.launch(types.ifEmpty { arrayOf("*/*") })
             }
@@ -278,7 +280,7 @@ actual fun rememberFileGate(): FileGate {
             override fun saveFile(
                 suggestedName: String,
                 bytes: ByteArray,
-                onDone: (Boolean) -> Unit,
+                onDone: (Boolean, String?) -> Unit,
                 onError: (String) -> Unit
             ) {
                 if (pendingOpen != null || pendingSave != null) {
@@ -302,7 +304,7 @@ actual fun rememberFileGate(): FileGate {
                 suggestedName: String,
                 mime: String,
                 bytes: ByteArray,
-                onDone: (Boolean) -> Unit,
+                onDone: (Boolean, String?) -> Unit,
                 onError: (String) -> Unit
             ) {
                 saveFile(suggestedName, bytes, onDone, onError)

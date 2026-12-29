@@ -78,6 +78,9 @@ actual fun platformName(): String {
 
 actual fun nowMillis(): Long = System.currentTimeMillis()
 
+actual fun readLocalFile(path: String): ByteArray? =
+    runCatching { File(path).takeIf { it.isFile }?.readBytes() }.getOrNull()
+
 actual fun openUrl(url: String): Boolean {
     return runCatching {
         if (!Desktop.isDesktopSupported()) return false

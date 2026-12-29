@@ -37,6 +37,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -213,28 +214,55 @@ fun ToolButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     active: Boolean = false,
-    accent: Color? = null
+    accent: Color? = null,
+    icon: String? = null,
+    filled: Boolean = false
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val shape = RoundedCornerShape(9.dp)
+    val baseAccent = accent ?: Brand.Indigo
     val bg = when {
         !enabled -> Color.Transparent
+        filled -> if (hovered) baseAccent.copy(alpha = 0.88f) else baseAccent
         active -> MaterialTheme.colorScheme.primaryContainer
+        hovered -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f)
         else -> Color.Transparent
     }
     val fg = when {
         !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.32f)
+        filled -> Color.White
         accent != null -> accent
         active -> MaterialTheme.colorScheme.onPrimaryContainer
-        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
+        hovered -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.86f)
+    }
+    val borderMod = when {
+        !enabled || filled -> Modifier
+        hovered || active -> Modifier.border(
+            1.dp,
+            (if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.32f) else baseAccent.copy(alpha = 0.5f)),
+            shape
+        )
+        else -> Modifier
     }
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(shape)
             .background(bg)
-            .clickable(enabled = enabled) { onClick() }
-            .padding(horizontal = 12.dp, vertical = 9.dp),
+            .then(borderMod)
+            .hoverable(interaction, enabled = enabled)
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled) { onClick() }
+            .padding(horizontal = 10.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(label, color = fg, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (!icon.isNullOrEmpty()) {
+                Text(icon, color = fg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                HSpace(5.dp)
+            }
+            Text(label, color = fg, fontSize = 13.sp, fontWeight = if (filled || active || hovered) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+        }
     }
 }
 
@@ -299,13 +327,16 @@ fun HoverTip(
                 popupPositionProvider = remember { TipPositionProvider() },
                 properties = PopupProperties(focusable = false, dismissOnBackPress = false, dismissOnClickOutside = false)
             ) {
+                val shape = RoundedCornerShape(9.dp)
                 Box(
                     Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Brand.Ink.copy(alpha = 0.94f))
-                        .padding(horizontal = 9.dp, vertical = 5.dp)
+                        .shadow(8.dp, shape, clip = false)
+                        .clip(shape)
+                        .background(Brand.Ink.copy(alpha = 0.96f))
+                        .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
-                    Text(text, color = Color.White, fontSize = 11.sp, maxLines = 2)
+                    Text(text, color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, maxLines = 2)
                 }
             }
         }

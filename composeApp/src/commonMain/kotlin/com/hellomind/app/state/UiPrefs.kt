@@ -3,9 +3,19 @@ package com.hellomind.app.state
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
+/** A file the user opened or saved recently; [path] is only present on desktop. */
+@Serializable
+data class RecentFile(
+    val name: String,
+    val path: String,
+    val title: String = "",
+    val openedAt: Long = 0L
+)
+
 /**
  * Small UI preferences persisted between launches (side-panel state, panel widths, last export
- * format). Everything is optional so an older or partial prefs.json never breaks startup.
+ * format, recent files and color-scheme override). Everything is optional so an older or partial
+ * prefs.json never breaks startup.
  */
 @Serializable
 data class UiPrefs(
@@ -13,7 +23,10 @@ data class UiPrefs(
     val showInspector: Boolean? = null,
     val outlineWidthDp: Float? = null,
     val inspectorWidthDp: Float? = null,
-    val lastExportExt: String? = null
+    val lastExportExt: String? = null,
+    val chromeTheme: String? = null,
+    val lastDir: String? = null,
+    val recentFiles: List<RecentFile>? = null
 )
 
 object UiPrefsCodec {
@@ -31,6 +44,19 @@ object UiPrefsCodec {
             ?.coerceIn(EditorState.MIN_PANEL_DP, EditorState.MAX_PANEL_DP),
         inspectorWidthDp = p.inspectorWidthDp?.takeIf { it.isFinite() }
             ?.coerceIn(EditorState.MIN_PANEL_DP, EditorState.MAX_PANEL_DP),
-        lastExportExt = p.lastExportExt?.trim()?.lowercase()?.takeIf { it.length <= 12 }
+        lastExportExt = p.lastExportExt?.trim()?.lowercase()?.takeIf { it.length <= 12 },
+        chromeTheme = p.chromeTheme?.trim()?.lowercase()
+            ?.takeIf { it == "auto" || it == "light" || it == "dark" },
+        lastDir = p.lastDir?.trim()?.takeIf { it.isNotEmpty() && it.length <= 1024 },
+        recentFiles = p.recentFiles?.let { list ->
+            list.asSequence()
+                .filter { it.path.isNotBlank() && it.path.length <= 1024 && it.name.isNotBlank() && it.name.length <= 260 }
+                .distinctBy { it.path }
+                .take(MAX_RECENT)
+                .map { it.copy(title = it.title.take(260), openedAt = it.openedAt.coerceAtLeast(0L)) }
+                .toList()
+        }
     )
+
+    const val MAX_RECENT = 8
 }

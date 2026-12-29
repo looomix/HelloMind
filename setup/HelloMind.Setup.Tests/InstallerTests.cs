@@ -221,7 +221,7 @@ public class InstallerTests
     [Fact]
     public void InstallerMetadata_MatchesAppVersionAndConventions()
     {
-        Assert.Equal("0.1.4", InstallerEngine.AppVersion);
+        Assert.Equal("0.1.5", InstallerEngine.AppVersion);
         Assert.Equal(InstallerEngine.UserDataDir,
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".hellomind"));
         Assert.Equal(Path.Combine(InstallerEngine.DefaultInstallDir, "HelloMind.exe"),

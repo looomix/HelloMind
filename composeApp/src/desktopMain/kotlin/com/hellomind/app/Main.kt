@@ -1,5 +1,6 @@
 package com.hellomind.app
 
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -12,7 +13,19 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.hellomind.app.state.EditorState
 import com.hellomind.app.state.Screen
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.awt.Dimension
+import java.awt.datatransfer.DataFlavor
+import java.awt.datatransfer.Transferable
+import java.awt.dnd.DnDConstants
+import java.awt.dnd.DropTarget
+import java.awt.dnd.DropTargetDragEvent
+import java.awt.dnd.DropTargetDropEvent
+import java.awt.dnd.DropTargetEvent
+import java.awt.dnd.DropTargetListener
+import java.io.File
 
 private fun windowTitle(state: EditorState): String {
     if (state.screen != Screen.EDITOR) return "HelloMind — 思维导图"
@@ -39,6 +52,50 @@ fun main(args: Array<String>) = application {
         onPreviewKeyEvent = { e -> controller.handleKey(e) }
     ) {
         LaunchedEffect(Unit) { window.minimumSize = Dimension(920, 620) }
+        // Drag a .hmm / .xmind / .md / .opml / .mm file onto the window to open it directly.
+        DisposableEffect(window, controller) {
+            fun filesOf(transferable: Transferable?): List<File> {
+                if (transferable == null || !transferable.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) return emptyList()
+                return runCatching {
+                    @Suppress("UNCHECKED_CAST")
+                    (transferable.getTransferData(DataFlavor.javaFileListFlavor) as List<File>)
+                }.getOrDefault(emptyList())
+            }
+            fun supported(file: File): Boolean =
+                file.isFile && file.extension.lowercase() in AppController.OPEN_EXTENSIONS
+            val listener = object : DropTargetListener {
+                override fun dragEnter(dtde: DropTargetDragEvent) {
+                    if (filesOf(dtde.transferable).any(::supported)) dtde.acceptDrag(DnDConstants.ACTION_COPY)
+                    else dtde.rejectDrag()
+                }
+                override fun dragOver(dtde: DropTargetDragEvent) {
+                    if (filesOf(dtde.transferable).any(::supported)) dtde.acceptDrag(DnDConstants.ACTION_COPY)
+                    else dtde.rejectDrag()
+                }
+                override fun dropActionChanged(dtde: DropTargetDragEvent) {}
+                override fun dragExit(dte: DropTargetEvent) {}
+                override fun drop(dtde: DropTargetDropEvent) {
+                    val file = filesOf(dtde.transferable).firstOrNull(::supported)
+                    if (file == null) {
+                        dtde.dropComplete(false)
+                        return
+                    }
+                    dtde.acceptDrop(DnDConstants.ACTION_COPY)
+                    dtde.dropComplete(true)
+                    scope.launch {
+                        val res = withContext(Dispatchers.IO) { runCatching { file.name to file.readBytes() } }
+                        res.onSuccess { (name, bytes) -> controller.openExternal(name, bytes, file.absolutePath) }
+                            .onFailure { controller.state.toast("无法读取拖入的文件：${it.message ?: "未知错误"}") }
+                    }
+                }
+            }
+            val target = DropTarget(window, DnDConstants.ACTION_COPY, listener, true)
+            window.dropTarget = target
+            onDispose {
+                target.isActive = false
+                window.dropTarget = null
+            }
+        }
         App(launchMode = args.firstOrNull { it.startsWith("--") }, externalController = controller)
     }
 }

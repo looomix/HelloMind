@@ -12,7 +12,7 @@
 
 **HelloMind 是一款开源、免费、完全离线的思维导图软件。** 它用一套 Kotlin 代码同时构建 Windows 桌面端与 Android 端，布局引擎、渲染与文件编解码全部自研，不依赖任何第三方思维导图 SDK；没有账号体系、没有广告、没有任何网络请求，你的导图只属于你自己。
 
-> 当前版本：`v0.1.4`（鼠标滚轮直接缩放、系统现代文件选择器，与 HelloMind 界面同源的浅色安装/卸载向导）· 协议：Apache-2.0
+> 当前版本：`v0.1.5`（缩放预设与适应选中分支、小地图、右键框选缩放、视图历史、拖拽打开、最近文件、快捷键面板、深浅界面快切、鼠标滚轮缩放、自绘品牌文件选择器）· 协议：Apache-2.0
 
 ## 界面预览
 
@@ -57,7 +57,8 @@
 - 主题附加信息：**备注、标签、12 种标记表情、超链接、任务（进度条 + 优先级）、折叠 / 展开、上移 / 下移**。
 - **外框（Boundary）** 与 **概要（Summary）**：为所选主题添加/移除外框，或为其子主题生成概括区域。
 - **联系线（Relationship）**：渲染并保留 `.hmm` / `.xmind` 文件中已有的主题关联连线（含标签），保存与导出时一并写出。
-- 自动适配画布、鼠标滚轮直接缩放（以指针为中心，`Ctrl+滚轮` 同样可用；`Shift+滚轮` 水平平移；拖拽平移时显示手型光标）；缩放条与快捷按钮在鼠标静止后仅轻微淡出，移动即恢复，缩放到达上下限后按钮禁用并提示；右键菜单会自动避免超出窗口，中心主题等不可执行操作会说明原因；底栏会显示「回到导图」以找回移出视野的导图。
+- 自动适配画布、鼠标滚轮直接缩放（以指针为中心，`Ctrl+滚轮` 同样可用；`Shift+滚轮` 水平平移；触控板双指滑动平移、双指捏合缩放；拖拽平移时显示手型光标）；缩放条与快捷按钮在鼠标静止后仅轻微淡出，移动即恢复，缩放到达上下限后按钮禁用并提示；缩放比例可展开 50%–200% 预设，并支持一键 100% / 适应画布 / 适应选中分支；右上角小地图支持点击或拖动快速定位；中键拖拽平移，右键空白处拖拽框选区域缩放，鼠标侧键、`Alt+←/→` 或缩放条上的 `←` / `→` 按钮可在视图历史中后退 / 前进；右键菜单会自动避免超出窗口，中心主题等不可执行操作会说明原因；底栏会显示「回到导图」以找回移出视野的导图。
+- **快捷操作增强**：按 `?` 或 `F1` 打开快捷键与鼠标手势面板；工具栏按「历史 / 文件 / 面板 / 其他」分组并带图标与更醒目的悬停态；首页显示「最近打开」卡片并记住上次使用的目录；可将 `.hmm` / `.xmind` / `.md` / `.opml` / `.mm` 文件直接拖进桌面窗口打开；`Ctrl+Shift+D` 或顶栏按钮可快速切换浅色 / 深色界面（默认跟随导图主题，偏好会被记住）。
 - **导出菜单**按「图片 / 文档 / 思维导图」分组，标记上次使用的格式；`Ctrl+Shift+E` 可直接重复上次导出。
 - **模板、对话框与异常恢复**：模板卡片悬停放大预览，双击或点击「使用此模板」才会应用；重命名、未保存确认、崩溃恢复弹窗支持自动聚焦与 `Enter` / `Esc` 键盘操作，恢复弹窗点击外部或按 `Esc` 不会丢弃内容。损坏的崩溃快照或偏好文件会隔离为 `.corrupt-时间戳` 备份，不会反复阻塞启动；导入失败时保留当前导图，保存继续使用临时文件原子替换。
 
@@ -82,7 +83,7 @@
 
 ### 六、平台与设计
 
-- **一套代码，两端运行**：`commonMain` 承载模型、布局、渲染、编解码与全部界面；桌面端使用 JFileChooser，Android 端使用系统文件选择器（SAF），无需存储权限。
+- **一套代码，两端运行**：`commonMain` 承载模型、布局、渲染、编解码与全部界面；桌面端使用与主界面同源的自绘品牌风格文件选择器，Android 端使用系统文件选择器（SAF），无需存储权限。
 - **完全离线**：Android 端不声明 `INTERNET` 权限，桌面端不发起任何网络请求。
 - **自研渲染**：基于 Compose Canvas 直接绘制节点、曲线、点阵背景、外框、概要、联系线，同一套绘制代码复用于画布、模板缩略图与图片 / PDF 导出。
 - **LOGO 与品牌**：靛蓝 → 紫渐变圆角图标内嵌对话气泡与 H 型节点连线，珊瑚橙作为点睛色；README 横幅、应用图标、应用内标识与窗口图标均由同一份母版生成。
@@ -118,12 +119,19 @@
 | `Ctrl + N` | 新建空白导图 |
 | `Ctrl + F` | 聚焦搜索框并全选（`Enter` / `F3` 下一个，`Shift + Enter` / `Shift + F3` 上一个，`Esc` 清空） |
 | `Ctrl + Shift + E` | 再次导出为上次使用的格式（首次默认 PNG） |
-| `Ctrl + =` / `Ctrl + -` / `Ctrl + 0` / `Ctrl + 1` | 放大 / 缩小 / 重置 100% / 适应画布 |
+| `Ctrl + =` / `Ctrl + -` / `Ctrl + 0` / `Ctrl + 1` / `Ctrl + 2` | 放大 / 缩小 / 重置 100% / 适应画布 / 适应选中分支 |
+| `?` / `F1` | 打开快捷键与操作帮助面板 |
+| `Ctrl + Shift + D` | 在浅色 / 深色界面之间快速切换（默认跟随导图主题） |
+| `Alt + ←` / `Alt + →` | 视图历史后退 / 前进（也可以用鼠标侧键或缩放条上的 `←` / `→`） |
 | `F9` / `Esc` | 专注模式：隐藏两侧面板；`F9` 再按一次或 `Esc` 恢复 |
 | `Alt + 1` / `Alt + 2` | 收起 / 展开大纲视图 / 属性面板 |
 | 右键主题 | 打开上下文菜单（子主题 / 同级 / 重命名 / 折叠 / 上移 / 下移 / 删除） |
 | 滚轮 | 以指针为中心放大 / 缩小画布（`Shift + 滚轮` 水平平移；`Ctrl + 滚轮` 同样缩放） |
-| 拖拽空白处 | 平移画布（拖拽时显示手型光标） |
+| 中键拖拽 / 左键空白拖拽 | 平移画布（拖拽时显示手型光标） |
+| 右键空白拖拽 | 框选区域并缩放到该区域 |
+| 鼠标侧键 / 缩放条 `←` `→` | 视图历史后退 / 前进 |
+| 触控板双指滑动 / 捏合 | 平移 / 缩放画布 |
+| 拖拽文件到窗口 | 直接打开 `.hmm` / `.xmind` / `.md` / `.opml` / `.mm` 文件 |
 | 双击画布空白 | 取消选择（并结束正在进行的编辑） |
 | 双击面板分隔条 | 将该侧面板宽度恢复为默认值 |
 
@@ -154,8 +162,8 @@ gradle :composeApp:assembleRelease
 gradle :composeApp:createDistributable      # 免安装应用目录（含 HelloMind.exe）
 
 # 7. 构建 Windows 安装程序（自包含单文件 Setup，内嵌应用与轻量卸载程序）
-pwsh scripts/build_setup.ps1 -Version 0.1.4
-# 产物：build/setup/HelloMind-Setup-0.1.4-win-x64.exe
+pwsh scripts/build_setup.ps1 -Version 0.1.5
+# 产物：build/setup/HelloMind-Setup-0.1.5-win-x64.exe
 
 # 8. 运行安装器引擎单元测试（可选，需要 .NET 10 SDK）
 dotnet test setup/HelloMind.Setup.Tests/HelloMind.Setup.Tests.csproj -c Release
@@ -271,6 +279,6 @@ meta.json       # 应用名（app）、格式版本（format）、首张画布�
 - **Navigation**: wheel pans the canvas, `Ctrl`+wheel (or trackpad pinch) zooms, `Ctrl+=`/`-`/`0`/`1` zoom shortcuts, `F` centres the selected topic, double-click on blank canvas deselects, hover tooltips throughout
 - **Interop**: open & save `.hmm` (ZIP with `document.json` + `meta.json`); import & export `.xmind` (XMind 2020+ `content.json`); import & export Markdown, OPML, FreeMind `.mm`; export PNG, JPEG, SVG, PDF
 - **Privacy first**: no accounts, no ads, no network calls; the Android build does not request the `INTERNET` permission
-- **Build**: `python scripts/gen_icons.py`, then `gradle :composeApp:desktopTest`, `:composeApp:assembleDebug`, `:composeApp:createDistributable`, then `pwsh scripts/build_setup.ps1 -Version 0.1.4` for the Windows installer (requires .NET 10 SDK). See `.github/workflows/build.yml` for CI.
+- **Build**: `python scripts/gen_icons.py`, then `gradle :composeApp:desktopTest`, `:composeApp:assembleDebug`, `:composeApp:createDistributable`, then `pwsh scripts/build_setup.ps1 -Version 0.1.5` for the Windows installer (requires .NET 10 SDK). See `.github/workflows/build.yml` for CI.
 
 Licensed under Apache-2.0. Contributions are welcome!

@@ -10,12 +10,14 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -33,14 +35,17 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hellomind.app.model.TemplateInfo
 import com.hellomind.app.model.Templates
 import com.hellomind.app.model.Themes
+import com.hellomind.app.platform.nowMillis
 import com.hellomind.app.platform.openUrl
 import com.hellomind.app.render.drawMapThumbnail
 import com.hellomind.app.state.EditorState
+import com.hellomind.app.state.RecentFile
 
 @Composable
 fun HomeScreen(
@@ -48,29 +53,56 @@ fun HomeScreen(
     onNew: () -> Unit,
     onOpen: () -> Unit,
     onImport: () -> Unit,
-    onTemplate: (TemplateInfo) -> Unit
+    onTemplate: (TemplateInfo) -> Unit,
+    onRecent: (RecentFile) -> Unit
 ) {
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val narrow = maxWidth < 760.dp
+        val veryNarrow = maxWidth < 560.dp
+        val hPad = if (narrow) 16.dp else 26.dp
         val gridCols = when {
             maxWidth < 620.dp -> 1
             maxWidth < 1040.dp -> 2
+            else -> 3
+        }
+        val recentCols = when {
+            maxWidth < 680.dp -> 1
+            maxWidth < 1080.dp -> 2
             else -> 3
         }
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState())
         ) {
             // ------------- header -------------
+            val dark = state.effectiveDarkChrome()
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 26.dp).padding(top = 16.dp, bottom = 10.dp),
+                Modifier.fillMaxWidth().padding(horizontal = hPad).padding(top = 16.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                LogoMark(size = 34.dp)
-                HSpace(10.dp)
-                Wordmark(size = 22.sp)
+                LogoMark(size = if (veryNarrow) 30.dp else 34.dp)
+                if (!veryNarrow) {
+                    HSpace(10.dp)
+                    Wordmark(size = 22.sp)
+                }
                 Spacer(Modifier.weight(1f))
-                ToolButton("导入文件", onClick = onImport)
-                HSpace(4.dp)
+                HoverTip("快捷键与操作帮助（?）") {
+                    ToolButton(
+                        label = if (veryNarrow) "?" else "快捷键",
+                        icon = if (veryNarrow) null else "?",
+                        onClick = { state.showShortcuts = true }
+                    )
+                }
+                HSpace(if (veryNarrow) 2.dp else 4.dp)
+                HoverTip("切换浅色 / 深色界面（Ctrl+Shift+D）") {
+                    ToolButton(
+                        label = if (veryNarrow) "◐" else (if (dark) "浅色" else "深色"),
+                        icon = if (veryNarrow) null else (if (dark) "☀" else "☾"),
+                        onClick = { state.toggleChromeTheme() }
+                    )
+                }
+                HSpace(if (veryNarrow) 2.dp else 4.dp)
+                ToolButton(if (veryNarrow) "导入" else "导入文件", onClick = onImport)
+                HSpace(if (veryNarrow) 2.dp else 4.dp)
                 ToolButton("关于", onClick = { state.showAbout = true })
             }
 
@@ -106,10 +138,35 @@ fun HomeScreen(
                 }
             }
 
-            VSpace(26.dp)
+            VSpace(22.dp)
+
+            // ------------- recent files -------------
+            if (state.recentFiles.isNotEmpty()) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = hPad)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("最近打开", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            Text("点击卡片直接回到上次的导图", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        ToolButton("清空", onClick = { state.clearRecentFiles() })
+                    }
+                    VSpace(10.dp)
+                    state.recentFiles.chunked(recentCols).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            row.forEach { entry ->
+                                RecentCard(entry, Modifier.weight(1f)) { onRecent(entry) }
+                            }
+                            repeat(recentCols - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                        VSpace(10.dp)
+                    }
+                }
+            }
+
+            VSpace(14.dp)
 
             // ------------- features -------------
-            Column(Modifier.fillMaxWidth().padding(horizontal = 26.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = hPad)) {
                 Text("为清晰思考而设计", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 VSpace(12.dp)
                 val features = listOf(
@@ -139,7 +196,7 @@ fun HomeScreen(
 
             // ------------- templates -------------
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 26.dp),
+                Modifier.fillMaxWidth().padding(horizontal = hPad),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
@@ -151,7 +208,7 @@ fun HomeScreen(
             VSpace(12.dp)
             // Render the first couple of rows eagerly and the rest in a lazy grid to keep the
             // first frame light.
-            Column(Modifier.fillMaxWidth().padding(horizontal = 26.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = hPad)) {
                 Templates.all.chunked(gridCols).forEach { row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         row.forEach { t: TemplateInfo ->
@@ -191,6 +248,67 @@ fun HomeScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun RecentCard(entry: RecentFile, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val ext = entry.name.substringAfterLast('.', "").lowercase()
+    val (badge, color) = when (ext) {
+        "xmind" -> "X" to Brand.Coral
+        "md", "markdown", "txt" -> "M" to Brand.Teal
+        "opml" -> "O" to Brand.Amber
+        "mm" -> "F" to Brand.Violet
+        else -> "H" to Brand.Indigo
+    }
+    SoftCard(
+        modifier = modifier,
+        padding = PaddingValues(horizontal = 13.dp, vertical = 11.dp),
+        onClick = onClick
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(38.dp).clip(RoundedCornerShape(11.dp))
+                    .background(color.copy(alpha = 0.13f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(badge, color = color, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+            }
+            HSpace(10.dp)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    entry.title.ifBlank { entry.name },
+                    fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    entry.name,
+                    fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+                val dir = entry.path.let { p ->
+                    val cut = maxOf(p.lastIndexOf('/'), p.lastIndexOf('\\'))
+                    if (cut > 0) p.substring(0, cut) else p
+                }
+                Text(
+                    "${relativeTime(entry.openedAt)} · $dir",
+                    fontSize = 10.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+private fun relativeTime(at: Long): String {
+    if (at <= 0L) return "最近"
+    val d = (nowMillis() - at).coerceAtLeast(0L)
+    return when {
+        d < 60_000L -> "刚刚"
+        d < 3_600_000L -> "${d / 60_000L} 分钟前"
+        d < 86_400_000L -> "${d / 3_600_000L} 小时前"
+        else -> "${d / 86_400_000L} 天前"
     }
 }
 

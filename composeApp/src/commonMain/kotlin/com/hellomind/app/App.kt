@@ -40,6 +40,7 @@ import com.hellomind.app.ui.HomeScreen
 import com.hellomind.app.ui.LocalEditorState
 import com.hellomind.app.ui.RecoveryDialog
 import com.hellomind.app.ui.RenameDialog
+import com.hellomind.app.ui.ShortcutsDialog
 import com.hellomind.app.ui.TemplatePickerDialog
 import com.hellomind.app.ui.UnsavedChangesDialog
 import kotlinx.coroutines.Dispatchers
@@ -87,7 +88,7 @@ fun App(launchMode: String? = null, externalController: AppController? = null) {
     }
 
     val showRename = controller.showRename
-    val darkChrome = state.screen == Screen.EDITOR && Themes.byId(state.sheet.themeId).dark
+    val darkChrome = state.effectiveDarkChrome()
     HelloMindTheme(dark = darkChrome) {
         CompositionLocalProvider(LocalEditorState provides state) {
             val rootModifier = if (platformName() == "Android") {
@@ -102,7 +103,8 @@ fun App(launchMode: String? = null, externalController: AppController? = null) {
                         onNew = { controller.newBlank() },
                         onOpen = { controller.open() },
                         onImport = { controller.open() },
-                        onTemplate = { controller.applyTemplate(it) }
+                        onTemplate = { controller.applyTemplate(it) },
+                        onRecent = { controller.openRecent(it) }
                     )
                     Screen.EDITOR -> EditorScreen(
                         state = state,
@@ -117,6 +119,7 @@ fun App(launchMode: String? = null, externalController: AppController? = null) {
                 }
                 TemplatePickerDialog(state, onPick = { controller.applyTemplate(it) })
                 AboutDialog(state)
+                ShortcutsDialog(state)
                 if (showRename) RenameDialog(state) { controller.showRename = false }
                 UnsavedChangesDialog(controller)
                 RecoveryDialog(controller)
@@ -159,12 +162,13 @@ fun App(launchMode: String? = null, externalController: AppController? = null) {
             }
             PlatformBackHandler(
                 enabled = state.screen == Screen.EDITOR || state.showTemplates || state.showAbout ||
-                    showRename || controller.showUnsaved || controller.pendingRecovery != null
+                    state.showShortcuts || showRename || controller.showUnsaved || controller.pendingRecovery != null
             ) {
                 when {
                     controller.showUnsaved -> controller.cancelUnsaved()
                     controller.pendingRecovery != null -> controller.discardRecovery()
                     showRename -> controller.showRename = false
+                    state.showShortcuts -> state.showShortcuts = false
                     state.showTemplates -> state.showTemplates = false
                     state.showAbout -> state.showAbout = false
                     state.editingId != null -> state.cancelEdit()

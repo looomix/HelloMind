@@ -8,6 +8,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -37,11 +41,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -53,11 +62,13 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.isShiftPressed as pointerShiftPressed
+import androidx.compose.ui.input.pointer.isBackPressed
+import androidx.compose.ui.input.pointer.isForwardPressed
+import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.isShiftPressed as pointerShiftPressed
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextRange
@@ -76,16 +87,20 @@ import com.hellomind.app.layout.MapNode
 import com.hellomind.app.layout.RectF
 import com.hellomind.app.model.MindTheme
 import com.hellomind.app.model.StructureType
+import com.hellomind.app.model.Topic
 import com.hellomind.app.model.findById
 import com.hellomind.app.model.findParentOf
 import com.hellomind.app.model.indexOfChild
 import com.hellomind.app.model.toColor
 import com.hellomind.app.platform.nowMillis
+import com.hellomind.app.platform.platformName
 import com.hellomind.app.render.DrawOptions
 import com.hellomind.app.render.Renderer
 import com.hellomind.app.render.drawMindMap
 import com.hellomind.app.state.EditorState
 import kotlinx.coroutines.delay
+import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -95,7 +110,18 @@ class ViewportState {
     var offset by mutableStateOf(Offset.Zero)
 }
 
+private data class ViewportSnapshot(val scale: Float, val offset: Offset)
+private data class MiniTransform(val k: Float, val ox: Float, val oy: Float)
+
+private fun miniTransform(w: Float, h: Float, b: RectF): MiniTransform {
+    if (w <= 0f || h <= 0f || b.w <= 0f || b.h <= 0f) return MiniTransform(0f, 0f, 0f)
+    val k = min(w / b.w, h / b.h)
+    return MiniTransform(k, (w - b.w * k) / 2f - b.x * k, (h - b.h * k) / 2f - b.y * k)
+}
+
 private const val IDLE_AFTER_MILLIS = 2200L
+private const val MIN_ZOOM = 0.12f
+private const val MAX_ZOOM = 4f
 
 @Composable
 fun MindMapCanvas(
@@ -111,11 +137,53 @@ fun MindMapCanvas(
     val layoutState = rememberUpdatedState(layout)
     val themeState = rememberUpdatedState(theme)
     var initialFitDone by remember { mutableStateOf(false) }
+    var zoomMenuOpen by remember { mutableStateOf(false) }
 
     val activity = remember { longArrayOf(nowMillis()) }
-    var pressing by remember { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<String?>(null) }
     var menuPos by remember { mutableStateOf(Offset.Zero) }
+    var boxStart by remember { mutableStateOf<Offset?>(null) }
+    var boxEnd by remember { mutableStateOf<Offset?>(null) }
+
+    // Viewport history for mouse side buttons / Alt+Left/Right.
+    val backStack = remember { mutableStateListOf<ViewportSnapshot>() }
+    val forwardStack = remember { mutableStateListOf<ViewportSnapshot>() }
+    val lastHistoryAt = remember { longArrayOf(0L) }
+
+    fun viewportSnapshot() = ViewportSnapshot(vp.scale, vp.offset)
+
+    fun recordViewport(force: Boolean = true) {
+        if (canvasSize.width <= 0 || canvasSize.height <= 0) return
+        val now = nowMillis()
+        if (!force && now - lastHistoryAt[0] < 420L) return
+        val cur = viewportSnapshot()
+        if (backStack.lastOrNull() == cur) {
+            lastHistoryAt[0] = now
+            return
+        }
+        backStack.add(cur)
+        if (backStack.size > 60) backStack.removeAt(0)
+        forwardStack.clear()
+        lastHistoryAt[0] = now
+    }
+
+    fun historyBack() {
+        if (backStack.isEmpty()) return
+        forwardStack.add(viewportSnapshot())
+        val s = backStack.removeAt(backStack.lastIndex)
+        vp.scale = s.scale
+        vp.offset = s.offset
+        lastHistoryAt[0] = nowMillis()
+    }
+
+    fun historyForward() {
+        if (forwardStack.isEmpty()) return
+        backStack.add(viewportSnapshot())
+        val s = forwardStack.removeAt(forwardStack.lastIndex)
+        vp.scale = s.scale
+        vp.offset = s.offset
+        lastHistoryAt[0] = nowMillis()
+    }
 
     DisposableEffect(Unit) {
         onDispose { state.canvasIdle = false }
@@ -123,28 +191,83 @@ fun MindMapCanvas(
 
     // Always pass/read `canvasSize` directly (never a rememberUpdatedState snapshot): fit() is
     // also called from onSizeChanged, where the snapshot would still hold the previous size.
-    fun fit(sz: IntSize = canvasSize) {
+    fun fit(sz: IntSize = canvasSize, record: Boolean = true) {
         if (sz.width <= 0 || sz.height <= 0) return
         val b = layoutState.value.bounds
         if (b.w <= 0f || b.h <= 0f) return
-        val sc = (min(sz.width / b.w, sz.height / b.h) * 0.94f).coerceIn(0.12f, 1.05f)
+        if (record) recordViewport()
+        val sc = (min(sz.width / b.w, sz.height / b.h) * 0.94f).coerceIn(MIN_ZOOM, 1.05f)
         vp.scale = sc
         vp.offset = Offset((sz.width - b.w * sc) / 2f - b.x * sc, (sz.height - b.h * sc) / 2f - b.y * sc)
     }
 
-    fun zoomBy(factor: Float, pivot: Offset) {
+    fun fitRect(b: RectF, maxScale: Float = 1.8f, sz: IntSize = canvasSize, record: Boolean = true) {
+        if (sz.width <= 0 || sz.height <= 0 || b.w <= 0f || b.h <= 0f) return
+        if (record) recordViewport()
+        val sc = (min(sz.width / b.w, sz.height / b.h) * 0.94f).coerceIn(MIN_ZOOM, maxScale)
+        vp.scale = sc
+        vp.offset = Offset((sz.width - b.w * sc) / 2f - b.x * sc, (sz.height - b.h * sc) / 2f - b.y * sc)
+    }
+
+    fun subtreeBounds(id: String): RectF? {
+        val root = state.sheet.root.findById(id) ?: return null
+        var out: RectF? = null
+        fun visit(t: Topic) {
+            layoutState.value.node(t.id)?.let { n ->
+                val r = RectF(n.x, n.y, n.w, n.h)
+                out = out?.union(r) ?: r
+            }
+            if (!t.collapsed) t.children.forEach(::visit)
+        }
+        visit(root)
+        return out?.inflate(48f)
+    }
+
+    fun zoomBy(factor: Float, pivot: Offset, record: Boolean = false) {
+        if (record) recordViewport()
         val old = vp.scale
-        val ns = (old * factor).coerceIn(0.12f, 4f)
+        val ns = (old * factor).coerceIn(MIN_ZOOM, MAX_ZOOM)
         val k = ns / old
         vp.offset = pivot - (pivot - vp.offset) * k
         vp.scale = ns
     }
 
-    fun zoomTo100(sz: IntSize = canvasSize) {
+    fun zoomToScale(target: Float, pivot: Offset, record: Boolean = true) {
+        if (record) recordViewport()
+        val old = vp.scale
+        val ns = target.coerceIn(MIN_ZOOM, MAX_ZOOM)
+        val k = ns / old
+        vp.offset = pivot - (pivot - vp.offset) * k
+        vp.scale = ns
+    }
+
+    fun zoomTo100(sz: IntSize = canvasSize, record: Boolean = true) {
         if (sz.width <= 0 || sz.height <= 0) return
         val b = layoutState.value.bounds
+        if (record) recordViewport()
         vp.scale = 1f
         vp.offset = Offset(sz.width / 2f - b.cx, sz.height / 2f - b.cy)
+    }
+
+    fun applyBoxZoom(start: Offset, end: Offset) {
+        if (canvasSize.width <= 0 || canvasSize.height <= 0 || vp.scale <= 0f) return
+        val x0 = min(start.x, end.x)
+        val y0 = min(start.y, end.y)
+        val rw = abs(end.x - start.x)
+        val rh = abs(end.y - start.y)
+        if (rw < 24f || rh < 24f) return
+        val wx = (x0 - vp.offset.x) / vp.scale
+        val wy = (y0 - vp.offset.y) / vp.scale
+        val ww = rw / vp.scale
+        val wh = rh / vp.scale
+        if (ww <= 0f || wh <= 0f) return
+        recordViewport()
+        val ns = min(canvasSize.width / ww, canvasSize.height / wh).coerceIn(MIN_ZOOM, MAX_ZOOM)
+        vp.scale = ns
+        vp.offset = Offset(
+            canvasSize.width / 2f - (wx + ww / 2f) * ns,
+            canvasSize.height / 2f - (wy + wh / 2f) * ns
+        )
     }
 
     suspend fun panTo(target: Offset) {
@@ -165,14 +288,25 @@ fun MindMapCanvas(
 
     // Only explicit "fit" requests re-fit the viewport — window resizes / the soft keyboard
     // must not move the canvas out from under the user.
-    LaunchedEffect(state.fitToken) { fit() }
+    LaunchedEffect(state.fitToken) {
+        if (state.fitToken > 0) fit(record = true)
+    }
+
+    LaunchedEffect(state.fitSelectedToken) {
+        if (state.fitSelectedToken <= 0) return@LaunchedEffect
+        val id = state.selectedId ?: return@LaunchedEffect
+        val b = subtreeBounds(id) ?: return@LaunchedEffect
+        fitRect(b, maxScale = 1.8f, record = true)
+    }
 
     // Search jump / outline focus: glide to the node, and don't zoom out below a readable 80%.
     LaunchedEffect(state.focusToken) {
+        if (state.focusToken <= 0) return@LaunchedEffect
         val id = state.focusId ?: return@LaunchedEffect
         val n = layoutState.value.node(id) ?: return@LaunchedEffect
         val sz = canvasSize
         if (sz.width <= 0 || sz.height <= 0) return@LaunchedEffect
+        recordViewport()
         val ns = vp.scale.coerceAtLeast(0.8f)
         vp.scale = ns
         panTo(Offset(sz.width / 2f - (n.x + n.w / 2f) * ns, sz.height / 2f - (n.y + n.h / 2f) * ns))
@@ -185,6 +319,7 @@ fun MindMapCanvas(
         val n = layoutState.value.node(id) ?: return@LaunchedEffect
         val sz = canvasSize
         if (sz.width <= 0 || sz.height <= 0) return@LaunchedEffect
+        recordViewport()
         val ns = vp.scale.coerceAtLeast(1f)
         vp.scale = ns
         panTo(Offset(sz.width / 2f - (n.x + n.w / 2f) * ns, sz.height / 2f - (n.y + n.h / 2f) * ns))
@@ -192,16 +327,23 @@ fun MindMapCanvas(
 
     LaunchedEffect(state.zoomInToken) {
         if (state.zoomInToken > 0 && canvasSize.width > 0 && canvasSize.height > 0) {
-            zoomBy(1.18f, Offset(canvasSize.width / 2f, canvasSize.height / 2f))
+            zoomBy(1.18f, Offset(canvasSize.width / 2f, canvasSize.height / 2f), record = true)
         }
     }
     LaunchedEffect(state.zoomOutToken) {
         if (state.zoomOutToken > 0 && canvasSize.width > 0 && canvasSize.height > 0) {
-            zoomBy(0.85f, Offset(canvasSize.width / 2f, canvasSize.height / 2f))
+            zoomBy(0.85f, Offset(canvasSize.width / 2f, canvasSize.height / 2f), record = true)
         }
     }
     LaunchedEffect(state.zoomResetToken) {
-        if (state.zoomResetToken > 0) zoomTo100()
+        if (state.zoomResetToken > 0) zoomTo100(record = true)
+    }
+
+    LaunchedEffect(state.viewportBackToken) {
+        if (state.viewportBackToken > 0) historyBack()
+    }
+    LaunchedEffect(state.viewportForwardToken) {
+        if (state.viewportForwardToken > 0) historyForward()
     }
 
     // Floating controls fade to a quiet ghost after a pause in pointer activity.
@@ -231,7 +373,7 @@ fun MindMapCanvas(
                 // First time the canvas gets a real size: frame the whole map.
                 if (!initialFitDone && sz.width > 0 && sz.height > 0) {
                     initialFitDone = true
-                    fit(sz)
+                    fit(sz, record = false)
                 } else if (initialFitDone && old.width > 0 && sz.width != old.width) {
                     // Side panels slide in/out: compensate half of the width delta so the canvas
                     // centre stays where the user was looking instead of jumping sideways.
@@ -262,9 +404,11 @@ fun MindMapCanvas(
                 )
             }
             .pointerInput(Unit) {
+                // Left/middle drag pans; touchpad/touch screens also report pinch zoom here.
                 detectTransformGestures { centroid, pan, zoom, _ ->
+                    if (zoom != 1f || pan != Offset.Zero) recordViewport(force = false)
                     val old = vp.scale
-                    val ns = (old * zoom).coerceIn(0.12f, 4f)
+                    val ns = (old * zoom).coerceIn(MIN_ZOOM, MAX_ZOOM)
                     val k = ns / old
                     vp.offset = centroid - (centroid - vp.offset) * k + pan
                     vp.scale = ns
@@ -282,20 +426,23 @@ fun MindMapCanvas(
                             if (mods.pointerShiftPressed) {
                                 // Shift + wheel pans horizontally by one notch per tick.
                                 if (sy != 0f) {
+                                    recordViewport(force = false)
                                     vp.offset = Offset(vp.offset.x - sy * 64f, vp.offset.y)
                                     ch.consume()
                                 }
-                            } else if (sx != 0f && kotlin.math.abs(sx) > kotlin.math.abs(sy)) {
-                                // Trackpad horizontal swipe: keep it as a pan instead of a zoom.
+                            } else if (sx != 0f && abs(sx) > abs(sy)) {
+                                // Trackpad two-finger swipe: keep it as a pan instead of a zoom.
+                                recordViewport(force = false)
                                 vp.offset = Offset(vp.offset.x - sx * 64f, vp.offset.y)
                                 ch.consume()
                             } else if (sy != 0f) {
                                 // Plain wheel zooms around the pointer; Ctrl/Cmd + wheel does the same,
-                                // so the familiar shortcut still works. Drag or Shift+wheel pans.
+                                // and platforms that map trackpad pinch to Ctrl+wheel zoom smoothly too.
                                 val dy = sy.coerceIn(-6f, 6f)
                                 val factor = 1.14f.pow(-dy)
                                 if (factor > 1.001f || factor < 0.999f) {
-                                    zoomBy(factor, ch.position)
+                                    recordViewport(force = false)
+                                    zoomBy(factor, ch.position, record = false)
                                     ch.consume()
                                 }
                             }
@@ -304,9 +451,8 @@ fun MindMapCanvas(
                 }
             }
             .pointerInput(Unit) {
-                // Initial pass: track activity for idle fading, the hand cursor while dragging, and
-                // open the node context menu on right-click without letting the gesture detectors
-                // also treat it as a tap / pan.
+                // Initial pass: track activity, mouse side buttons (view history), right-click
+                // context menu on a topic, and right-drag box zoom on empty canvas / middle drag.
                 awaitPointerEventScope {
                     while (true) {
                         val e = awaitPointerEvent(PointerEventPass.Initial)
@@ -314,24 +460,58 @@ fun MindMapCanvas(
                         if (state.canvasIdle) state.canvasIdle = false
                         when (e.type) {
                             PointerEventType.Press -> {
-                                pressing = true
-                                if (e.buttons.isSecondaryPressed) {
-                                    val ch = e.changes.firstOrNull()
-                                    if (ch != null) {
+                                val ch = e.changes.firstOrNull()
+                                when {
+                                    e.buttons.isBackPressed -> {
+                                        historyBack()
+                                        ch?.consume()
+                                    }
+                                    e.buttons.isForwardPressed -> {
+                                        historyForward()
+                                        ch?.consume()
+                                    }
+                                    e.buttons.isSecondaryPressed && ch != null -> {
                                         val w = (ch.position - vp.offset) / vp.scale
                                         val hit = layoutState.value.hitTest(w.x, w.y)
                                         if (hit != null) {
                                             state.select(hit.id)
                                             menuFor = hit.id
                                             menuPos = ch.position
+                                            boxStart = null
+                                            boxEnd = null
                                         } else {
                                             menuFor = null
+                                            boxStart = ch.position
+                                            boxEnd = ch.position
                                         }
                                         ch.consume()
                                     }
                                 }
                             }
-                            PointerEventType.Release, PointerEventType.Exit -> pressing = false
+                            PointerEventType.Move -> {
+                                val start = boxStart
+                                if (start != null && e.buttons.isSecondaryPressed) {
+                                    val ch = e.changes.firstOrNull()
+                                    if (ch != null) {
+                                        boxEnd = ch.position
+                                        ch.consume()
+                                    }
+                                }
+                            }
+                            PointerEventType.Release -> {
+                                val start = boxStart
+                                if (start != null) {
+                                    val end = boxEnd ?: start
+                                    boxStart = null
+                                    boxEnd = null
+                                    applyBoxZoom(start, end)
+                                    e.changes.forEach { it.consume() }
+                                }
+                            }
+                            PointerEventType.Exit -> {
+                                boxStart = null
+                                boxEnd = null
+                            }
                             else -> {}
                         }
                     }
@@ -360,6 +540,28 @@ fun MindMapCanvas(
             }
         }
 
+        // Rubber-band zoom rectangle (right-drag on empty canvas).
+        val bs = boxStart
+        val be = boxEnd
+        if (bs != null && be != null && (abs(be.x - bs.x) > 2f || abs(be.y - bs.y) > 2f)) {
+            Canvas(Modifier.fillMaxSize()) {
+                val x = min(bs.x, be.x)
+                val y = min(bs.y, be.y)
+                val w = abs(be.x - bs.x)
+                val h = abs(be.y - bs.y)
+                drawRect(Brand.Indigo.copy(alpha = 0.12f), topLeft = Offset(x, y), size = Size(w, h))
+                drawRect(
+                    Brand.Indigo,
+                    topLeft = Offset(x, y),
+                    size = Size(w, h),
+                    style = Stroke(
+                        width = 1.5.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))
+                    )
+                )
+            }
+        }
+
         if (editNode != null) {
             TopicEditor(editNode, theme, vp, state)
         }
@@ -373,7 +575,7 @@ fun MindMapCanvas(
                     .padding(horizontal = 4.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ToolButton("回到导图", onClick = { fit() }, accent = Brand.Indigo)
+                ToolButton("回到导图", onClick = { fit(record = true) }, accent = Brand.Indigo)
             }
         }
 
@@ -393,26 +595,89 @@ fun MindMapCanvas(
                 .padding(horizontal = 4.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            HoverTip("视图后退（Alt+← / 鼠标侧键）") {
+                ToolButton("←", enabled = backStack.isNotEmpty(), onClick = { historyBack() })
+            }
+            HoverTip("视图前进（Alt+→ / 鼠标侧键）") {
+                ToolButton("→", enabled = forwardStack.isNotEmpty(), onClick = { historyForward() })
+            }
+            HSpace(2.dp)
             HoverTip(if (canZoomOut) "缩小（滚轮向下 / Ctrl+-）" else "已到最小缩放") {
                 ToolButton("−", enabled = canZoomOut, onClick = {
-                    zoomBy(0.85f, Offset(canvasSize.width / 2f, canvasSize.height / 2f))
+                    zoomBy(0.85f, Offset(canvasSize.width / 2f, canvasSize.height / 2f), record = true)
                 })
             }
-            // The percentage doubles as a reset-to-100% button so the zoom readout never duplicates a label.
-            HoverTip("点击恢复 100%（Ctrl+0）") {
-                ToolButton(
-                    "${(vp.scale * 100).toInt()}%",
-                    onClick = { zoomTo100() },
-                    modifier = Modifier.width(56.dp)
-                )
+            Box {
+                HoverTip("缩放比例 · 点击选择预设") {
+                    ToolButton(
+                        "${(vp.scale * 100).roundToInt()}% ▾",
+                        onClick = { zoomMenuOpen = true },
+                        modifier = Modifier.width(86.dp)
+                    )
+                }
+                DropdownMenu(expanded = zoomMenuOpen, onDismissRequest = { zoomMenuOpen = false }) {
+                    listOf(50, 75, 100, 125, 150, 200).forEach { pct ->
+                        DropdownMenuItem(
+                            text = { Text("${pct}%", fontSize = 13.sp) },
+                            onClick = {
+                                zoomMenuOpen = false
+                                zoomToScale(pct / 100f, Offset(canvasSize.width / 2f, canvasSize.height / 2f))
+                            }
+                        )
+                    }
+                    CtxItem("适应画布", "Ctrl+1") {
+                        zoomMenuOpen = false
+                        fit(record = true)
+                    }
+                    CtxItem("适应选中分支", "Ctrl+2", enabled = state.selectedId != null) {
+                        zoomMenuOpen = false
+                        state.requestFitSelected()
+                    }
+                }
             }
             HoverTip(if (canZoomIn) "放大（滚轮向上 / Ctrl+=）" else "已到最大缩放") {
                 ToolButton("＋", enabled = canZoomIn, onClick = {
-                    zoomBy(1.18f, Offset(canvasSize.width / 2f, canvasSize.height / 2f))
+                    zoomBy(1.18f, Offset(canvasSize.width / 2f, canvasSize.height / 2f), record = true)
                 })
             }
+            HSpace(2.dp)
+            HoverTip("恢复 100%（Ctrl+0）") {
+                ToolButton("100%", onClick = { zoomTo100(record = true) })
+            }
             HoverTip("适应画布（Ctrl+1）") {
-                ToolButton("适应", onClick = { fit() })
+                ToolButton("适应", onClick = { fit(record = true) })
+            }
+            HoverTip("适应选中分支（Ctrl+2）") {
+                ToolButton("选中", enabled = state.selectedId != null, onClick = { state.requestFitSelected() })
+            }
+        }
+
+        // Corner minimap: click or drag to jump across large maps.
+        if (platformName() != "Android" && canvasSize.width >= 640 && canvasSize.height >= 360) {
+            val miniAlpha by androidx.compose.animation.core.animateFloatAsState(
+                targetValue = if (state.canvasIdle) 0.64f else 0.94f,
+                animationSpec = tween(320), label = "miniAlpha"
+            )
+            HoverTip(
+                "小地图 · 点击或拖动快速定位",
+                Modifier.align(Alignment.TopEnd).padding(14.dp).graphicsLayer { alpha = miniAlpha }
+            ) {
+                CanvasMinimap(
+                    layout = layout,
+                    theme = theme,
+                    vp = vp,
+                    canvasSize = canvasSize,
+                    modifier = Modifier.width(176.dp).height(116.dp),
+                    onJump = { wx, wy ->
+                        if (canvasSize.width > 0 && canvasSize.height > 0) {
+                            recordViewport(force = false)
+                            vp.offset = Offset(
+                                canvasSize.width / 2f - wx * vp.scale,
+                                canvasSize.height / 2f - wy * vp.scale
+                            )
+                        }
+                    }
+                )
             }
         }
 
@@ -449,6 +714,103 @@ fun MindMapCanvas(
                     CtxItem(if (menuId == state.sheet.root.id) "删除（中心主题受保护）" else "删除", "Del") {
                         menuFor = null; state.select(menuId); state.deleteSelected()
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CanvasMinimap(
+    layout: MapLayout,
+    theme: MindTheme,
+    vp: ViewportState,
+    canvasSize: IntSize,
+    modifier: Modifier = Modifier,
+    onJump: (Float, Float) -> Unit
+) {
+    val bounds = remember(layout.bounds) { layout.bounds.inflate(60f) }
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        modifier
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.96f))
+            .border(
+                1.dp,
+                if (hovered) Brand.Indigo.copy(alpha = 0.8f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.85f),
+                shape
+            )
+            .hoverable(interaction)
+            .padding(4.dp)
+    ) {
+        Canvas(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(bounds) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val e = awaitPointerEvent()
+                            val ch = e.changes.firstOrNull() ?: continue
+                            if ((e.type == PointerEventType.Press || e.type == PointerEventType.Move) &&
+                                e.buttons.isPrimaryPressed
+                            ) {
+                                val t = miniTransform(size.width.toFloat(), size.height.toFloat(), bounds)
+                                if (t.k > 0f) {
+                                    val wx = ((ch.position.x - t.ox) / t.k).coerceIn(bounds.x, bounds.right)
+                                    val wy = ((ch.position.y - t.oy) / t.k).coerceIn(bounds.y, bounds.bottom)
+                                    onJump(wx, wy)
+                                    ch.consume()
+                                }
+                            }
+                        }
+                    }
+                }
+        ) {
+            val t = miniTransform(size.width, size.height, bounds)
+            if (t.k <= 0f) return@Canvas
+            for (n in layout.nodes) {
+                val x = t.ox + n.x * t.k
+                val y = t.oy + n.y * t.k
+                val rw = max(2.5f, n.w * t.k)
+                val rh = max(2f, n.h * t.k)
+                val col = Renderer.nodeFill(n, theme).toColor()
+                val alpha = when (n.depth) {
+                    0 -> 1f
+                    1 -> 0.95f
+                    else -> 0.72f
+                }
+                drawRoundRect(
+                    color = col.copy(alpha = alpha),
+                    topLeft = Offset(x, y),
+                    size = Size(rw, rh),
+                    cornerRadius = CornerRadius(min(2f, rh / 2f), min(2f, rh / 2f))
+                )
+            }
+            if (canvasSize.width > 0 && canvasSize.height > 0 && vp.scale > 0f) {
+                val vis = RectF(
+                    -vp.offset.x / vp.scale,
+                    -vp.offset.y / vp.scale,
+                    canvasSize.width / vp.scale,
+                    canvasSize.height / vp.scale
+                )
+                val vx1 = (t.ox + vis.x * t.k).coerceIn(0f, size.width)
+                val vy1 = (t.oy + vis.y * t.k).coerceIn(0f, size.height)
+                val vx2 = (t.ox + vis.right * t.k).coerceIn(0f, size.width)
+                val vy2 = (t.oy + vis.bottom * t.k).coerceIn(0f, size.height)
+                if (vx2 > vx1 && vy2 > vy1) {
+                    drawRect(
+                        Brand.Indigo.copy(alpha = 0.12f),
+                        topLeft = Offset(vx1, vy1),
+                        size = Size(vx2 - vx1, vy2 - vy1)
+                    )
+                    drawRect(
+                        Brand.Indigo,
+                        topLeft = Offset(vx1, vy1),
+                        size = Size(vx2 - vx1, vy2 - vy1),
+                        style = Stroke(width = 1.5.dp.toPx())
+                    )
                 }
             }
         }
