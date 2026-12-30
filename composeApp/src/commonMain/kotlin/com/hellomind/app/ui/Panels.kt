@@ -1,5 +1,7 @@
 package com.hellomind.app.ui
 
+import com.hellomind.app.i18n.L
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -140,33 +142,33 @@ fun OutlinePanel(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                "大纲视图", fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                L("大纲视图"), fontSize = 13.sp, fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f)
             )
-            Text("${rows.size} 个", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(L("{0} 个", rows.size), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             HSpace(4.dp)
             HoverTip(
                 when {
-                    !canCollapseAll -> "当前没有可折叠的子分支"
-                    anyExpanded -> "一键折叠所有分支（可撤销）"
-                    else -> "一键展开所有分支（可撤销）"
+                    !canCollapseAll -> L("当前没有可折叠的子分支")
+                    anyExpanded -> L("一键折叠所有分支（可撤销）")
+                    else -> L("一键展开所有分支（可撤销）")
                 }
             ) {
                 MiniButton(
-                    if (anyExpanded) "全折" else "全展",
+                    if (anyExpanded) L("全折") else L("全展"),
                     onClick = { state.setAllCollapsed(anyExpanded) },
                     enabled = canCollapseAll
                 )
             }
             if (onClose != null) {
                 HSpace(4.dp)
-                HoverTip("关闭大纲面板") {
+                HoverTip(L("关闭大纲面板")) {
                     MiniButton("✕", onClick = onClose)
                 }
             }
             if (onCollapse != null) {
                 HSpace(4.dp)
-                HoverTip("收起大纲视图（Alt+1）") {
+                HoverTip(L("收起大纲视图（Alt+1）")) {
                     MiniButton("‹", onClick = onCollapse)
                 }
             }
@@ -183,7 +185,7 @@ fun OutlinePanel(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            "还没有子主题\n按 Tab 或点击画布下方“＋ 子主题”开始",
+                            L("还没有子主题\n按 Tab 或点击画布下方“＋ 子主题”开始"),
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineHeight = 19.sp,
@@ -214,7 +216,7 @@ fun OutlinePanel(
                         SoftTextField(
                             value = editingDraft,
                             onValueChange = { editingDraft = it },
-                            placeholder = "Enter 完成 / Esc 取消",
+                            placeholder = L("Enter 完成 / Esc 取消"),
                             requestFocusOnAppear = true,
                             selectAllOnFocus = true,
                             onEnter = {
@@ -271,7 +273,7 @@ fun OutlinePanel(
                         HSpace(4.dp)
                         if (topic.children.isNotEmpty()) {
                             val touch = platformName() == "Android"
-                            HoverTip(if (topic.collapsed) "展开分支" else "折叠分支") {
+                            HoverTip(if (topic.collapsed) L("展开分支") else L("折叠分支")) {
                                 Box(
                                     Modifier
                                         .size(if (touch) 40.dp else 30.dp)
@@ -291,11 +293,11 @@ fun OutlinePanel(
                             Spacer(Modifier.width(32.dp))
                         }
                         HoverTip(
-                            topic.title.ifBlank { "未命名" },
+                            topic.title.ifBlank { L("未命名") },
                             modifier = Modifier.weight(1f)
                         ) {
                             Text(
-                                topic.title.ifBlank { "未命名" },
+                                topic.title.ifBlank { L("未命名") },
                                 fontSize = 13.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -327,7 +329,7 @@ private fun PanelHeader(
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f)
         )
         if (onClose != null) {
-            HoverTip("关闭面板") {
+            HoverTip(L("关闭面板")) {
                 MiniButton("✕", onClick = onClose)
             }
         }
@@ -404,10 +406,10 @@ fun InspectorPanel(
             .verticalScroll(scroll)
             .padding(horizontal = 14.dp)
     ) {
-        PanelHeader("属性面板", onClose, onCollapse, "收起属性面板（Alt+2）")
+        PanelHeader(L("属性面板"), onClose, onCollapse, L("收起属性面板（Alt+2）"))
 
         // ---------------- selected node first (the most frequent reason to open this panel) ----------------
-        SectionLabel("所选主题")
+        SectionLabel(L("所选主题"))
         if (sel == null) {
             Column(
                 Modifier.fillMaxWidth().padding(top = 18.dp)
@@ -416,10 +418,10 @@ fun InspectorPanel(
                     .padding(18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("未选择主题", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Text(L("未选择主题"), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 VSpace(8.dp)
                 Text(
-                    "点击画布或大纲中的主题后，可在这里编辑文字、颜色、标记、标签、备注、链接和任务。",
+                    L("点击画布或大纲中的主题后，可在这里编辑文字、颜色、标记、标签、备注、链接和任务。"),
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 19.sp
                 )
             }
@@ -431,26 +433,26 @@ fun InspectorPanel(
             SoftTextField(
                 value = sel.title,
                 onValueChange = { v -> state.updateSelected("title") { it.copy(title = v) } },
-                placeholder = "主题文字",
+                placeholder = L("主题文字"),
                 modifier = Modifier.fillMaxWidth(),
                 onFocusLost = { state.finishTitleSession() }
             )
             VSpace(8.dp)
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("字号", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(L("字号"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 HSpace(8.dp)
                 ToolButton("−", onClick = { state.setFontSize((curSize - 1).coerceIn(11, 44)) })
                 Text("$curSize", fontSize = 13.sp, modifier = Modifier.width(28.dp), color = MaterialTheme.colorScheme.onSurface)
                 ToolButton("＋", onClick = { state.setFontSize((curSize + 1).coerceIn(11, 44)) })
                 HSpace(8.dp)
-                SelectChip("B 加粗", selected = curBold, onClick = { state.toggleBold() })
+                SelectChip(L("B 加粗"), selected = curBold, onClick = { state.toggleBold() })
                 HSpace(6.dp)
-                ToolButton("默认", onClick = { state.resetFontStyle() })
+                ToolButton(L("默认"), onClick = { state.resetFontStyle() })
             }
             VSpace(8.dp)
 
-            Text("文字颜色", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(L("文字颜色"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             VSpace(4.dp)
             SwatchRow(
                 colors = listOf(0xFFFFFFFF, 0xFF1E1B3A, 0xFF5B4BE8, 0xFF8B5CF6, 0xFFFF7A59, 0xFF14B8A6, 0xFFF59E0B, 0xFFE11D48),
@@ -460,7 +462,7 @@ fun InspectorPanel(
             )
             VSpace(8.dp)
 
-            Text("填充颜色", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(L("填充颜色"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             VSpace(4.dp)
             SwatchRow(
                 colors = theme.branchColors.take(6) + listOf(0xFFFFFFFF, 0xFF1E1B3A),
@@ -470,12 +472,12 @@ fun InspectorPanel(
             )
             VSpace(8.dp)
 
-            Text("标记", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(L("标记"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             VSpace(4.dp)
             MARKER_PALETTE.chunked(6).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     row.forEach { (emoji, name) ->
-                        HoverTip(name, Modifier.weight(1f)) {
+                        HoverTip(L(name), Modifier.weight(1f)) {
                             SelectChip(
                                 emoji, selected = emoji in sel.markers,
                                 onClick = { state.toggleMarker(emoji) },
@@ -487,7 +489,7 @@ fun InspectorPanel(
                 VSpace(6.dp)
             }
 
-            Text("标签", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(L("标签"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             VSpace(4.dp)
             if (sel.labels.isNotEmpty()) {
                 sel.labels.chunked(3).forEach { row ->
@@ -496,7 +498,7 @@ fun InspectorPanel(
                             val interaction = remember(lb) { MutableInteractionSource() }
                             val hovered by interaction.collectIsHoveredAsState()
                             val fg = if (hovered) MaterialTheme.colorScheme.error else Brand.Indigo
-                            HoverTip("删除标签“$lb”（删除后可在提示条撤销）") {
+                            HoverTip(L("删除标签“{0}”（删除后可在提示条撤销）", lb)) {
                                 Box(
                                     Modifier.clip(RoundedCornerShape(9.dp))
                                         .background(fg.copy(alpha = if (hovered) 0.18f else 0.12f))
@@ -505,7 +507,7 @@ fun InspectorPanel(
                                         .padding(horizontal = 10.dp, vertical = 9.dp)
                                 ) {
                                     Text(
-                                        if (hovered) "删除 $lb ×" else "$lb  ×",
+                                        if (hovered) L("删除 {0} ×", lb) else "$lb  ×",
                                         fontSize = 11.sp, color = fg, fontWeight = FontWeight.SemiBold, maxLines = 1
                                     )
                                 }
@@ -519,12 +521,12 @@ fun InspectorPanel(
             LabelAdder(state)
 
             VSpace(8.dp)
-            Text("备注", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(L("备注"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             VSpace(4.dp)
             SoftTextField(
                 value = sel.note,
                 onValueChange = { v -> state.updateSelected("note") { it.copy(note = v) } },
-                placeholder = "为这个主题补充说明…",
+                placeholder = L("为这个主题补充说明…"),
                 singleLine = false,
                 minHeight = 68.dp,
                 modifier = Modifier.fillMaxWidth(),
@@ -532,7 +534,7 @@ fun InspectorPanel(
             )
             VSpace(8.dp)
 
-            Text("超链接", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(L("超链接"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             VSpace(4.dp)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SoftTextField(
@@ -544,28 +546,28 @@ fun InspectorPanel(
                 )
                 HSpace(6.dp)
                 ToolButton(
-                    "打开",
+                    L("打开"),
                     enabled = sel.hyperlink.isNotBlank(),
                     onClick = {
                         val raw = sel.hyperlink.trim()
                         val url = if (raw.contains("://")) raw else "https://$raw"
-                        if (!openUrl(url)) state.toast("无法打开链接，请检查地址或系统浏览器")
+                        if (!openUrl(url)) state.toast(L("无法打开链接，请检查地址或系统浏览器"))
                     }
                 )
             }
             VSpace(8.dp)
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SelectChip("任务", selected = sel.task != null, onClick = { state.toggleTask() })
+                SelectChip(L("任务"), selected = sel.task != null, onClick = { state.toggleTask() })
                 HSpace(8.dp)
                 Text(
-                    sel.task?.let { "进度 ${it.progress}%" } ?: "未启用任务进度",
+                    sel.task?.let { L("进度 {0}%", it.progress) } ?: L("未启用任务进度"),
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             sel.task?.let { task ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    HoverTip("减少 10%") {
+                    HoverTip(L("减少 10%")) {
                         ToolButton("−", onClick = { state.setTaskProgress(task.progress - 10) })
                     }
                     Slider(
@@ -574,12 +576,12 @@ fun InspectorPanel(
                         valueRange = 0f..1f,
                         modifier = Modifier.weight(1f)
                     )
-                    HoverTip("增加 10%") {
+                    HoverTip(L("增加 10%")) {
                         ToolButton("＋", onClick = { state.setTaskProgress(task.progress + 10) })
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("无", "低", "中", "高").forEachIndexed { i, label ->
+                    listOf(L("无"), L("低"), L("中"), L("高")).forEachIndexed { i, label ->
                         SelectChip(label, selected = task.priority == i, onClick = { state.setTaskPriority(i) }, modifier = Modifier.weight(1f))
                     }
                 }
@@ -599,9 +601,9 @@ fun InspectorPanel(
             ) {
                 HoverTip(
                     when {
-                        parent == null -> "中心主题不能移动"
-                        canUp -> "上移主题"
-                        else -> "已经是第一项"
+                        parent == null -> L("中心主题不能移动")
+                        canUp -> L("上移主题")
+                        else -> L("已经是第一项")
                     },
                     Modifier.weight(1f)
                 ) {
@@ -609,27 +611,27 @@ fun InspectorPanel(
                 }
                 HoverTip(
                     when {
-                        parent == null -> "中心主题不能移动"
-                        canDown -> "下移主题"
-                        else -> "已经是最后一项"
+                        parent == null -> L("中心主题不能移动")
+                        canDown -> L("下移主题")
+                        else -> L("已经是最后一项")
                     },
                     Modifier.weight(1f)
                 ) {
                     ToolButton("↓", onClick = { state.moveSelected(1) }, enabled = canDown, modifier = Modifier.fillMaxWidth())
                 }
                 if (sel.children.isNotEmpty()) {
-                    HoverTip(if (sel.collapsed) "展开分支" else "折叠分支", Modifier.weight(1f)) {
+                    HoverTip(if (sel.collapsed) L("展开分支") else L("折叠分支"), Modifier.weight(1f)) {
                         ToolButton(
                             if (sel.collapsed) "⊞" else "⊟",
                             onClick = { state.toggleCollapse() },
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
-                    HoverTip("概括子主题", Modifier.weight(1f)) {
+                    HoverTip(L("概括子主题"), Modifier.weight(1f)) {
                         ToolButton("∑", onClick = { state.addSummaryOnSelected() }, modifier = Modifier.fillMaxWidth())
                     }
                 }
-                HoverTip(if (hasBoundary) "移除外框" else "外框包裹", Modifier.weight(1f)) {
+                HoverTip(if (hasBoundary) L("移除外框") else L("外框包裹"), Modifier.weight(1f)) {
                     ToolButton(
                         if (hasBoundary) "▣" else "▢",
                         onClick = { state.toggleBoundaryOnSelected() },
@@ -637,7 +639,7 @@ fun InspectorPanel(
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
-                HoverTip("恢复默认样式", Modifier.weight(1f)) {
+                HoverTip(L("恢复默认样式"), Modifier.weight(1f)) {
                     ToolButton("↺", onClick = { state.resetStyle() }, modifier = Modifier.fillMaxWidth())
                 }
             }
@@ -647,7 +649,7 @@ fun InspectorPanel(
         // ---------------- structure (collapsed into a one-line summary by default) ----------------
         VSpace(10.dp)
         CollapsibleSummary(
-            label = "结构", value = state.sheet.structure.label,
+            label = L("结构"), value = state.sheet.structure.label,
             open = structureOpen, onToggle = { structureOpen = !structureOpen }
         )
         if (structureOpen) {
@@ -669,7 +671,7 @@ fun InspectorPanel(
         // ---------------- theme ----------------
         VSpace(10.dp)
         CollapsibleSummary(
-            label = "主题", value = theme.name,
+            label = L("主题"), value = L(theme.name),
             open = themeOpen, onToggle = { themeOpen = !themeOpen },
             dots = listOf(theme.rootFillA.toColor(), theme.rootFillB.toColor())
         )
@@ -724,7 +726,7 @@ private fun SwatchRow(
         colors.forEach { c ->
             val active = current != null && (current and 0xFFFFFFL) == (c and 0xFFFFFFL)
             // 36dp touch target around a 24dp visual swatch.
-            HoverTip(if (active) "当前颜色" else "选择颜色") {
+            HoverTip(if (active) L("当前颜色") else L("选择颜色")) {
                 Box(
                     Modifier.size(36.dp).clip(CircleShape).clickable { onPick(c) },
                     contentAlignment = Alignment.Center
@@ -749,7 +751,7 @@ private fun SwatchRow(
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text("默认", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(L("默认"), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -762,7 +764,7 @@ private fun LabelAdder(state: EditorState) {
         SoftTextField(
             value = draft,
             onValueChange = { draft = it },
-            placeholder = "输入标签后回车",
+            placeholder = L("输入标签后回车"),
             onEnter = {
                 if (draft.isNotBlank()) {
                     state.addLabel(draft)
@@ -772,7 +774,7 @@ private fun LabelAdder(state: EditorState) {
             modifier = Modifier.weight(1f)
         )
         HSpace(6.dp)
-        ToolButton("添加", onClick = {
+        ToolButton(L("添加"), onClick = {
             if (draft.isNotBlank()) {
                 state.addLabel(draft)
                 draft = ""

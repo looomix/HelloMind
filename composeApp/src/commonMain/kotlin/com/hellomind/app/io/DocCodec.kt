@@ -1,5 +1,7 @@
 package com.hellomind.app.io
 
+import com.hellomind.app.i18n.L
+
 import com.hellomind.app.model.MindMapDoc
 import com.hellomind.app.platform.ZipCodec
 import kotlinx.serialization.Serializable
@@ -37,7 +39,7 @@ object DocCodec {
     fun decodeFromString(text: String): MindMapDoc = try {
         json.decodeFromString(MindMapDoc.serializer(), text)
     } catch (t: Throwable) {
-        throw IllegalArgumentException("文件内容不是有效的 HelloMind 文档（格式错误或已损坏）", t)
+        throw IllegalArgumentException(L("文件内容不是有效的 HelloMind 文档（格式错误或已损坏）"), t)
     }
 
     /** Serialize to the `.hmm` zip container. */
@@ -62,15 +64,15 @@ object DocCodec {
             val entries = try {
                 ZipCodec.unzip(bytes)
             } catch (t: Throwable) {
-                throw IllegalArgumentException("无效的 .hmm 文件：压缩包已损坏", t)
+                throw IllegalArgumentException(L("无效的 .hmm 文件：压缩包已损坏"), t)
             }
             val doc = entries[DOC_ENTRY] ?: entries.entries.firstOrNull { it.key.endsWith(".json") && it.key != META_ENTRY }?.value
-                ?: throw IllegalArgumentException("无效的 .hmm 文件：缺少 document.json")
+                ?: throw IllegalArgumentException(L("无效的 .hmm 文件：缺少 document.json"))
             return decodeFromString(doc.decodeToString())
         }
         val text = bytes.decodeToString()
         if (text.trimStart().startsWith("{")) return decodeFromString(text)
-        throw IllegalArgumentException("无法识别的 .hmm 文件内容")
+        throw IllegalArgumentException(L("无法识别的 .hmm 文件内容"))
     }
 
     fun isHmm(bytes: ByteArray): Boolean = bytes.size >= 2 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()
@@ -118,7 +120,7 @@ object DocCodec {
     }
 
     fun sanitizeFileName(name: String): String {
-        val base = name.trim().ifEmpty { "未命名导图" }
+        val base = name.trim().ifEmpty { L("未命名导图") }
         var out = buildString {
             for (c in base) {
                 if (c in "\\/:*?\"<>|\n\r\t" || c.code < 0x20) append('_') else append(c)
@@ -126,7 +128,7 @@ object DocCodec {
         }
         // Windows silently strips trailing dots/spaces; do it ourselves so the dialog name matches.
         out = out.trim(' ', '.', '\u3000')
-        if (out.isEmpty()) out = "未命名导图"
+        if (out.isEmpty()) out = L("未命名导图")
         // Reserved DOS device names are not allowed as file names on Windows even with an extension.
         val stem = out.substringBefore('.').trim().uppercase()
         val reserved = stem in DOS_RESERVED || stem.matches(Regex("^(COM|LPT)[1-9]$"))
@@ -145,7 +147,7 @@ object DocCodec {
             bytes += n
             i += step
         }
-        return sb.toString().trim(' ', '.').ifEmpty { "未命名导图" }
+        return sb.toString().trim(' ', '.').ifEmpty { L("未命名导图") }
     }
 
     private val DOS_RESERVED = setOf("CON", "PRN", "AUX", "NUL")

@@ -1,5 +1,7 @@
 package com.hellomind.app.platform
 
+import com.hellomind.app.i18n.L
+
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -88,6 +90,23 @@ actual fun makeTextMeasurer(): TextMeasurer =
     TextMeasurer(createFontFamilyResolver(AndroidContext.app), Density(1f), LayoutDirection.Ltr)
 
 actual fun platformName(): String = "Android"
+
+actual fun systemLanguageId(): String {
+    val locale = java.util.Locale.getDefault()
+    val lang = locale.language.lowercase()
+    val country = locale.country.uppercase()
+    return when (lang) {
+        "zh" -> if (country in setOf("TW", "HK", "MO")) "zh-TW" else "zh-CN"
+        "ko" -> "ko"
+        "ja" -> "ja"
+        "ru" -> "ru"
+        "de" -> "de"
+        "fr" -> "fr"
+        "es" -> "es"
+        "ar" -> "ar"
+        else -> "en"
+    }
+}
 
 actual fun nowMillis(): Long = System.currentTimeMillis()
 
@@ -227,14 +246,14 @@ actual fun rememberFileGate(): FileGate {
             val res = withContext(Dispatchers.IO) {
                 runCatching {
                     val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                        ?: throw IllegalStateException("无法打开所选文件")
+                        ?: throw IllegalStateException(L("无法打开所选文件"))
                     val name = displayName(context, uri) ?: uri.lastPathSegment?.substringAfterLast('/') ?: "file"
                     name to bytes
                 }
             }
             main.post {
                 res.onSuccess { (name, bytes) -> p.onResult(name, bytes) }
-                    .onFailure { t -> p.onError("读取文件失败：${t.message ?: "未知错误"}") }
+                    .onFailure { t -> p.onError(L("读取文件失败：{0}", t.message ?: L("未知错误"))) }
             }
         }
     }
@@ -251,12 +270,12 @@ actual fun rememberFileGate(): FileGate {
         scope.launch {
             val err = withContext(Dispatchers.IO) {
                 runCatching {
-                    val out = context.contentResolver.openOutputStream(uri) ?: throw IllegalStateException("无法写入目标文件")
+                    val out = context.contentResolver.openOutputStream(uri) ?: throw IllegalStateException(L("无法写入目标文件"))
                     out.use { it.write(p.bytes) }
                 }.exceptionOrNull()
             }
             main.post {
-                if (err == null) p.onDone(true, null) else p.onError("保存失败：${err.message ?: "无法写入文件"}")
+                if (err == null) p.onDone(true, null) else p.onError(L("保存失败：{0}", err.message ?: L("无法写入文件")))
             }
         }
     }
@@ -269,7 +288,7 @@ actual fun rememberFileGate(): FileGate {
                 onError: (String) -> Unit
             ) {
                 if (pendingOpen != null || pendingSave != null) {
-                    onError("请先完成当前的文件操作")
+                    onError(L("请先完成当前的文件操作"))
                     return
                 }
                 pendingOpen = PendingOpen({ name, bytes -> onResult(name, bytes, null) }, onError)
@@ -284,7 +303,7 @@ actual fun rememberFileGate(): FileGate {
                 onError: (String) -> Unit
             ) {
                 if (pendingOpen != null || pendingSave != null) {
-                    onError("请先完成当前的文件操作")
+                    onError(L("请先完成当前的文件操作"))
                     return
                 }
                 pendingSave = PendingSave(bytes, onDone, onError)
@@ -296,7 +315,7 @@ actual fun rememberFileGate(): FileGate {
                 }
                 runCatching { createLauncher.launch(intent) }.onFailure { t ->
                     pendingSave = null
-                    onError("无法打开系统保存面板：${t.message ?: "未知错误"}")
+                    onError(L("无法打开系统保存面板：{0}", t.message ?: L("未知错误")))
                 }
             }
 

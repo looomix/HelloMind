@@ -25,6 +25,7 @@ data class UiPrefs(
     val inspectorWidthDp: Float? = null,
     val lastExportExt: String? = null,
     val chromeTheme: String? = null,
+    val language: String? = null,
     val lastDir: String? = null,
     val recentFiles: List<RecentFile>? = null
 )
@@ -47,6 +48,9 @@ object UiPrefsCodec {
         lastExportExt = p.lastExportExt?.trim()?.lowercase()?.takeIf { it.length <= 12 },
         chromeTheme = p.chromeTheme?.trim()?.lowercase()
             ?.takeIf { it == "auto" || it == "light" || it == "dark" },
+        language = p.language?.trim()?.lowercase()?.takeIf { id ->
+            id in setOf("zh-cn", "zh-tw", "en", "ko", "ja", "ru", "de", "fr", "es", "ar")
+        },
         lastDir = p.lastDir?.trim()?.takeIf { it.isNotEmpty() && it.length <= 1024 },
         recentFiles = p.recentFiles?.let { list ->
             list.asSequence()

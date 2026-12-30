@@ -4,6 +4,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.hellomind.app.i18n.AppLanguage
+import com.hellomind.app.i18n.I18n
+import com.hellomind.app.i18n.L
 import com.hellomind.app.io.DocCodec
 import com.hellomind.app.model.Boundary
 import com.hellomind.app.model.Ids
@@ -35,6 +38,7 @@ import com.hellomind.app.model.updateRoot
 import com.hellomind.app.platform.AppStorage
 import com.hellomind.app.platform.nowMillis
 import com.hellomind.app.platform.platformName
+import com.hellomind.app.platform.systemLanguageId
 
 enum class Screen { HOME, EDITOR }
 
@@ -54,6 +58,7 @@ class EditorState(
     var showTemplates by mutableStateOf(false)
     var showAbout by mutableStateOf(false)
     var showShortcuts by mutableStateOf(false)
+    var showLanguage by mutableStateOf(false)
 
     private val rawPrefs: String? =
         if (!persistEnabled) null else runCatching { AppStorage.readPrefs() }.getOrNull()
@@ -76,6 +81,7 @@ class EditorState(
 
     /** Explicit light/dark override for app chrome: "auto" follows the active map theme. */
     var chromeTheme by mutableStateOf(storedPrefs?.chromeTheme ?: "auto")
+    var language by mutableStateOf(AppLanguage.fromId(storedPrefs?.language ?: systemLanguageId()))
     var lastDir by mutableStateOf(storedPrefs?.lastDir)
     var recentFiles by mutableStateOf(storedPrefs?.recentFiles ?: emptyList())
 
@@ -131,10 +137,20 @@ class EditorState(
     val savedToFile: Boolean get() = !dirty && (fileName != null || savedAt != null)
 
     init {
+        I18n.current = language
         val s = blankSheet()
         doc = MindMapDoc(sheets = listOf(s))
         savedDoc = doc
         selectedId = s.root.id
+    }
+
+    /** Switch UI language immediately and remember the choice across launches. */
+    fun changeLanguage(lang: AppLanguage) {
+        if (language == lang) return
+        language = lang
+        I18n.current = lang
+        persistPrefs()
+        toast(L("已切换语言：{0}", lang.nativeName))
     }
 
     fun toast(
@@ -172,6 +188,7 @@ class EditorState(
             inspectorWidthDp = inspectorWidthDp,
             lastExportExt = lastExportExt,
             chromeTheme = chromeTheme,
+            language = language.id,
             lastDir = lastDir,
             recentFiles = recentFiles
         )
@@ -189,14 +206,14 @@ class EditorState(
     fun toggleChromeTheme() {
         chromeTheme = if (effectiveDarkChrome()) "light" else "dark"
         persistPrefs()
-        toast(if (chromeTheme == "dark") "已切换为深色界面" else "已切换为浅色界面")
+        toast(if (chromeTheme == "dark") L("已切换为深色界面") else L("已切换为浅色界面"))
     }
 
     fun restoreAutoChromeTheme() {
         if (chromeTheme == "auto") return
         chromeTheme = "auto"
         persistPrefs()
-        toast("界面主题已恢复为跟随导图")
+        toast(L("界面主题已恢复为跟随导图"))
     }
 
     /** Remember the directory of the last opened/saved/exported file for the next picker. */
@@ -232,7 +249,7 @@ class EditorState(
         if (recentFiles.isEmpty()) return
         recentFiles = emptyList()
         persistPrefs()
-        toast("已清空最近打开")
+        toast(L("已清空最近打开"))
     }
 
     private fun parentDirOf(path: String?): String? {
@@ -309,13 +326,13 @@ class EditorState(
             showInspector = false
             // Do not let a narrow-window auto-collapse pop the inspector back open while in focus mode.
             autoClosedInspector = false
-            toast("已进入专注模式（F9 恢复面板）")
+            toast(L("已进入专注模式（F9 恢复面板）"))
         } else {
             val (o, i) = focusModeRestore ?: (true to true)
             showOutline = o
             showInspector = if (narrowWindow && o) false else i
             focusModeRestore = null
-            toast("已恢复面板")
+            toast(L("已恢复面板"))
         }
         persistPrefs()
     }
@@ -354,7 +371,7 @@ class EditorState(
     /** Ctrl+2 / zoom bar: frame the selected topic and its visible branch. */
     fun requestFitSelected() {
         if (selectedId == null) {
-            toast("请先选择一个主题，再适应选中分支")
+            toast(L("请先选择一个主题，再适应选中分支"))
             return
         }
         fitSelectedToken++
@@ -415,7 +432,7 @@ class EditorState(
         if (undoStack.lastOrNull() === preActionDoc || undoStack.lastOrNull() == preActionDoc) {
             undo()
         } else {
-            toast("后续已有新操作，请使用 Ctrl+Z 逐步撤销")
+            toast(L("后续已有新操作，请使用 Ctrl+Z 逐步撤销"))
         }
     }
 
@@ -488,7 +505,7 @@ class EditorState(
         showTemplates = false
         fitToken++
         if (path != null) addRecent(name, path, sheet.title)
-        toast("已打开 $name")
+        toast(L("已打开 {0}", name))
     }
 
     /** Restore a crash-recovery snapshot: content is treated as unsaved. */
@@ -508,7 +525,7 @@ class EditorState(
         screen = Screen.EDITOR
         showTemplates = false
         fitToken++
-        toast("已恢复上次未保存的编辑")
+        toast(L("已恢复上次未保存的编辑"))
     }
 
     /**
@@ -540,11 +557,11 @@ class EditorState(
         savedAt = nowMillis()
         lastCoalesceKey = null
         if (path != null) addRecent(name, path, title ?: sheet.title)
-        toast("已保存：$name")
+        toast(L("已保存：{0}", name))
     }
 
     /** Current sheet title turned into a safe file name (no extension). */
-    fun safeSheetTitle(): String = DocCodec.sanitizeFileName(sheet.title.ifBlank { "未命名导图" })
+    fun safeSheetTitle(): String = DocCodec.sanitizeFileName(sheet.title.ifBlank { L("未命名导图") })
 
     fun suggestedHmmName(): String = safeSheetTitle() + "." + DocCodec.EXTENSION
 
@@ -558,7 +575,7 @@ class EditorState(
     }
 
     fun setSheetTitle(title: String) {
-        val t = title.trim().ifEmpty { "未命名导图" }
+        val t = title.trim().ifEmpty { L("未命名导图") }
         if (sheet.title == t) return
         edit { it.copy(title = t) }
     }
@@ -586,7 +603,7 @@ class EditorState(
         val titleRaw = newTitle ?: editingDraft
         editingId = null
         lastCoalesceKey = null
-        val title = titleRaw.trim().ifEmpty { "未命名" }
+        val title = titleRaw.trim().ifEmpty { L("未命名") }
         val cur = sheet.root.findById(id) ?: return
         if (cur.title == title) return
         editTree { root -> root.updateById(id) { it.copy(title = title) } }
@@ -620,7 +637,7 @@ class EditorState(
     fun deleteSelected() {
         flushEdit()
         val id = selectedId ?: return
-        if (id == sheet.root.id) { toast("中心主题不能删除"); return }
+        if (id == sheet.root.id) { toast(L("中心主题不能删除")); return }
         val parentId = sheet.root.findParentOf(id)?.id
         val (newRoot, removed) = sheet.root.removeById(id)
         if (removed == null) return
@@ -630,8 +647,8 @@ class EditorState(
         editingId = null
         val deleted = removed.countAll()
         toast(
-            if (deleted > 1) "已删除 $deleted 个主题（含子树）" else "已删除主题",
-            actionLabel = "撤销",
+            if (deleted > 1) L("已删除 {0} 个主题（含子树）", deleted) else L("已删除主题"),
+            actionLabel = L("撤销"),
             action = { undoIfLatest(beforeDoc) }
         )
     }
@@ -647,11 +664,11 @@ class EditorState(
     fun moveSelected(delta: Int) {
         flushEdit()
         val id = selectedId ?: return
-        val parent = sheet.root.findParentOf(id) ?: run { toast("中心主题不能移动"); return }
+        val parent = sheet.root.findParentOf(id) ?: run { toast(L("中心主题不能移动")); return }
         val idx = parent.indexOfChild(id)
         val target = idx + delta
         if (idx < 0 || target < 0 || target >= parent.children.size) {
-            toast(if (delta < 0) "已在最前" else "已在最后")
+            toast(if (delta < 0) L("已在最前") else L("已在最后"))
             return
         }
         editTree { root -> root.moveBy(id, delta) }
@@ -675,7 +692,7 @@ class EditorState(
     }
 
     fun finishTitleSession() {
-        updateSelected("title") { it.copy(title = it.title.trim().ifEmpty { "未命名" }) }
+        updateSelected("title") { it.copy(title = it.title.trim().ifEmpty { L("未命名") }) }
         breakCoalesce()
     }
 
@@ -690,7 +707,7 @@ class EditorState(
         val lb = text.trim()
         if (lb.isEmpty()) return
         val cur = sheet.root.findById(id) ?: return
-        if (lb in cur.labels) { toast("标签已存在"); return }
+        if (lb in cur.labels) { toast(L("标签已存在")); return }
         addLabelTo(id, lb)
     }
 
@@ -710,7 +727,7 @@ class EditorState(
         if (selectedId == null) return
         val beforeDoc = doc
         updateSelected { t -> t.copy(labels = t.labels - label) }
-        toast("已移除标签“$label”", actionLabel = "撤销") { undoIfLatest(beforeDoc) }
+        toast(L("已移除标签“{0}”", label), actionLabel = L("撤销")) { undoIfLatest(beforeDoc) }
     }
 
     fun toggleTask() {
@@ -772,7 +789,7 @@ class EditorState(
             if (s.boundaries.any { id in it.topics }) {
                 s.copy(boundaries = s.boundaries.filter { id !in it.topics })
             } else {
-                s.copy(boundaries = s.boundaries + Boundary(Ids.next("b"), listOf(id), "重点"))
+                s.copy(boundaries = s.boundaries + Boundary(Ids.next("b"), listOf(id), L("重点")))
             }
         }
     }
@@ -781,15 +798,15 @@ class EditorState(
         flushEdit()
         val id = selectedId ?: return
         val node = sheet.root.findById(id) ?: return
-        if (node.children.isEmpty()) { toast("请选择一个有子主题的节点"); return }
+        if (node.children.isEmpty()) { toast(L("请选择一个有子主题的节点")); return }
         val childIds = node.children.map { it.id }
-        edit { s -> s.copy(summaries = s.summaries + Summary(Ids.next("sm"), childIds, "概要")) }
+        edit { s -> s.copy(summaries = s.summaries + Summary(Ids.next("sm"), childIds, L("概要"))) }
     }
 
     /** Inline rename from the outline panel (double-click). No-op when unchanged. */
     fun renameTopic(id: String, title: String) {
         flushEdit()
-        val t = title.trim().ifEmpty { "未命名" }
+        val t = title.trim().ifEmpty { L("未命名") }
         val cur = sheet.root.findById(id) ?: return
         if (cur.title == t) return
         lastCoalesceKey = null

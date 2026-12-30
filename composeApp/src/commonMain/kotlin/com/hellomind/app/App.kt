@@ -1,5 +1,7 @@
 package com.hellomind.app
 
+import com.hellomind.app.i18n.L
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +39,7 @@ import com.hellomind.app.ui.Brand
 import com.hellomind.app.ui.EditorScreen
 import com.hellomind.app.ui.HelloMindTheme
 import com.hellomind.app.ui.HomeScreen
+import com.hellomind.app.ui.LanguageDialog
 import com.hellomind.app.ui.LocalEditorState
 import com.hellomind.app.ui.RecoveryDialog
 import com.hellomind.app.ui.RenameDialog
@@ -48,7 +51,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 
-enum class ExportKind(val label: String, val ext: String, val mime: String, val group: String) {
+enum class ExportKind(val labelKey: String, val ext: String, val mime: String, val groupKey: String) {
     PNG("PNG 图片", "png", "image/png", "图片"),
     JPEG("JPEG 图片", "jpg", "image/jpeg", "图片"),
     SVG("SVG 矢量图", "svg", "image/svg+xml", "图片"),
@@ -57,6 +60,9 @@ enum class ExportKind(val label: String, val ext: String, val mime: String, val 
     OPML("OPML 大纲", "opml", "text/x-opml", "文档"),
     FREEMIND("FreeMind", "mm", "application/x-freemind", "文档"),
     XMIND("Xmind 工作簿", "xmind", "application/vnd.xmind.workbook", "思维导图");
+
+    val label: String get() = L(labelKey)
+    val group: String get() = L(groupKey)
 
     companion object {
         fun byExt(ext: String?): ExportKind? =
@@ -120,6 +126,7 @@ fun App(launchMode: String? = null, externalController: AppController? = null) {
                 TemplatePickerDialog(state, onPick = { controller.applyTemplate(it) })
                 AboutDialog(state)
                 ShortcutsDialog(state)
+                LanguageDialog(state)
                 if (showRename) RenameDialog(state) { controller.showRename = false }
                 UnsavedChangesDialog(controller)
                 RecoveryDialog(controller)
@@ -162,12 +169,13 @@ fun App(launchMode: String? = null, externalController: AppController? = null) {
             }
             PlatformBackHandler(
                 enabled = state.screen == Screen.EDITOR || state.showTemplates || state.showAbout ||
-                    state.showShortcuts || showRename || controller.showUnsaved || controller.pendingRecovery != null
+                    state.showShortcuts || state.showLanguage || showRename || controller.showUnsaved || controller.pendingRecovery != null
             ) {
                 when {
                     controller.showUnsaved -> controller.cancelUnsaved()
                     controller.pendingRecovery != null -> controller.discardRecovery()
                     showRename -> controller.showRename = false
+                    state.showLanguage -> state.showLanguage = false
                     state.showShortcuts -> state.showShortcuts = false
                     state.showTemplates -> state.showTemplates = false
                     state.showAbout -> state.showAbout = false

@@ -1,5 +1,7 @@
 package com.hellomind.app.ui
 
+import com.hellomind.app.i18n.L
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -575,7 +577,7 @@ fun MindMapCanvas(
                     .padding(horizontal = 4.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ToolButton("回到导图", onClick = { fit(record = true) }, accent = Brand.Indigo)
+                ToolButton(L("回到导图"), onClick = { fit(record = true) }, accent = Brand.Indigo)
             }
         }
 
@@ -595,20 +597,20 @@ fun MindMapCanvas(
                 .padding(horizontal = 4.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            HoverTip("视图后退（Alt+← / 鼠标侧键）") {
+            HoverTip(L("视图后退（Alt+← / 鼠标侧键）")) {
                 ToolButton("←", enabled = backStack.isNotEmpty(), onClick = { historyBack() })
             }
-            HoverTip("视图前进（Alt+→ / 鼠标侧键）") {
+            HoverTip(L("视图前进（Alt+→ / 鼠标侧键）")) {
                 ToolButton("→", enabled = forwardStack.isNotEmpty(), onClick = { historyForward() })
             }
             HSpace(2.dp)
-            HoverTip(if (canZoomOut) "缩小（滚轮向下 / Ctrl+-）" else "已到最小缩放") {
+            HoverTip(if (canZoomOut) L("缩小（滚轮向下 / Ctrl+-）") else L("已到最小缩放")) {
                 ToolButton("−", enabled = canZoomOut, onClick = {
                     zoomBy(0.85f, Offset(canvasSize.width / 2f, canvasSize.height / 2f), record = true)
                 })
             }
             Box {
-                HoverTip("缩放比例 · 点击选择预设") {
+                HoverTip(L("缩放比例 · 点击选择预设")) {
                     ToolButton(
                         "${(vp.scale * 100).roundToInt()}% ▾",
                         onClick = { zoomMenuOpen = true },
@@ -625,30 +627,30 @@ fun MindMapCanvas(
                             }
                         )
                     }
-                    CtxItem("适应画布", "Ctrl+1") {
+                    CtxItem(L("适应画布"), "Ctrl+1") {
                         zoomMenuOpen = false
                         fit(record = true)
                     }
-                    CtxItem("适应选中分支", "Ctrl+2", enabled = state.selectedId != null) {
+                    CtxItem(L("适应选中分支"), "Ctrl+2", enabled = state.selectedId != null) {
                         zoomMenuOpen = false
                         state.requestFitSelected()
                     }
                 }
             }
-            HoverTip(if (canZoomIn) "放大（滚轮向上 / Ctrl+=）" else "已到最大缩放") {
+            HoverTip(if (canZoomIn) L("放大（滚轮向上 / Ctrl+=）") else L("已到最大缩放")) {
                 ToolButton("＋", enabled = canZoomIn, onClick = {
                     zoomBy(1.18f, Offset(canvasSize.width / 2f, canvasSize.height / 2f), record = true)
                 })
             }
             HSpace(2.dp)
-            HoverTip("恢复 100%（Ctrl+0）") {
+            HoverTip(L("恢复 100%（Ctrl+0）")) {
                 ToolButton("100%", onClick = { zoomTo100(record = true) })
             }
-            HoverTip("适应画布（Ctrl+1）") {
-                ToolButton("适应", onClick = { fit(record = true) })
+            HoverTip(L("适应画布（Ctrl+1）")) {
+                ToolButton(L("适应"), onClick = { fit(record = true) })
             }
-            HoverTip("适应选中分支（Ctrl+2）") {
-                ToolButton("选中", enabled = state.selectedId != null, onClick = { state.requestFitSelected() })
+            HoverTip(L("适应选中分支（Ctrl+2）")) {
+                ToolButton(L("选中"), enabled = state.selectedId != null, onClick = { state.requestFitSelected() })
             }
         }
 
@@ -659,7 +661,7 @@ fun MindMapCanvas(
                 animationSpec = tween(320), label = "miniAlpha"
             )
             HoverTip(
-                "小地图 · 点击或拖动快速定位",
+                L("小地图 · 点击或拖动快速定位"),
                 Modifier.align(Alignment.TopEnd).padding(14.dp).graphicsLayer { alpha = miniAlpha }
             ) {
                 CanvasMinimap(
@@ -700,18 +702,18 @@ fun MindMapCanvas(
                     .size(1.dp)
             ) {
                 DropdownMenu(expanded = true, onDismissRequest = { menuFor = null }) {
-                    CtxItem("添加子主题", "Tab") { menuFor = null; state.select(menuId); state.addChild() }
-                    CtxItem("添加同级主题", "Enter") { menuFor = null; state.select(menuId); state.addSibling() }
-                    CtxItem("重命名", "F2") { menuFor = null; state.startEdit(menuId) }
+                    CtxItem(L("添加子主题"), "Tab") { menuFor = null; state.select(menuId); state.addChild() }
+                    CtxItem(L("添加同级主题"), "Enter") { menuFor = null; state.select(menuId); state.addSibling() }
+                    CtxItem(L("重命名"), "F2") { menuFor = null; state.startEdit(menuId) }
                     if (topic != null && topic.children.isNotEmpty()) {
-                        CtxItem(if (topic.collapsed) "展开分支" else "折叠分支", "") {
+                        CtxItem(if (topic.collapsed) L("展开分支") else L("折叠分支"), "") {
                             menuFor = null; state.toggleCollapse(menuId)
                         }
                     }
-                    CtxItem("上移", "", enabled = canUp) { menuFor = null; state.select(menuId); state.moveSelected(-1) }
-                    CtxItem("下移", "", enabled = canDown) { menuFor = null; state.select(menuId); state.moveSelected(1) }
+                    CtxItem(L("上移"), "", enabled = canUp) { menuFor = null; state.select(menuId); state.moveSelected(-1) }
+                    CtxItem(L("下移"), "", enabled = canDown) { menuFor = null; state.select(menuId); state.moveSelected(1) }
                     // Keep it clickable for the root so the toast can explain why it cannot be deleted.
-                    CtxItem(if (menuId == state.sheet.root.id) "删除（中心主题受保护）" else "删除", "Del") {
+                    CtxItem(if (menuId == state.sheet.root.id) L("删除（中心主题受保护）") else L("删除"), "Del") {
                         menuFor = null; state.select(menuId); state.deleteSelected()
                     }
                 }

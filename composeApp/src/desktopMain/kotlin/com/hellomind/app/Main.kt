@@ -1,5 +1,7 @@
 package com.hellomind.app
 
+import com.hellomind.app.i18n.L
+
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -28,8 +30,8 @@ import java.awt.dnd.DropTargetListener
 import java.io.File
 
 private fun windowTitle(state: EditorState): String {
-    if (state.screen != Screen.EDITOR) return "HelloMind — 思维导图"
-    val name = state.fileName ?: state.sheet.title.ifBlank { "未命名导图" }
+    if (state.screen != Screen.EDITOR) return L("HelloMind — 思维导图")
+    val name = state.fileName ?: state.sheet.title.ifBlank { L("未命名导图") }
     return "HelloMind — $name${if (state.dirty) " *" else ""}"
 }
 
@@ -65,7 +67,7 @@ fun main(args: Array<String>) = application {
             if (!file.isFile || file.extension.lowercase() !in AppController.OPEN_EXTENSIONS) return@LaunchedEffect
             val res = withContext(Dispatchers.IO) { runCatching { file.name to file.readBytes() } }
             res.onSuccess { (name, bytes) -> controller.openExternal(name, bytes, file.absolutePath) }
-                .onFailure { controller.state.toast("无法打开文件：${it.message ?: "未知错误"}") }
+                .onFailure { controller.state.toast(L("无法打开文件：{0}", it.message ?: L("未知错误"))) }
         }
         // Drag a .hmm / .xmind / .md / .opml / .mm file onto the window to open it directly.
         DisposableEffect(window, controller) {
@@ -100,7 +102,7 @@ fun main(args: Array<String>) = application {
                     scope.launch {
                         val res = withContext(Dispatchers.IO) { runCatching { file.name to file.readBytes() } }
                         res.onSuccess { (name, bytes) -> controller.openExternal(name, bytes, file.absolutePath) }
-                            .onFailure { controller.state.toast("无法读取拖入的文件：${it.message ?: "未知错误"}") }
+                            .onFailure { controller.state.toast(L("无法读取拖入的文件：{0}", it.message ?: L("未知错误"))) }
                     }
                 }
             }

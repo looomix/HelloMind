@@ -1,5 +1,7 @@
 package com.hellomind.app.io
 
+import com.hellomind.app.i18n.L
+
 import com.hellomind.app.model.Ids
 import com.hellomind.app.model.Sheet
 import com.hellomind.app.model.StructureType
@@ -41,7 +43,7 @@ object TextCodec {
         )
     }
 
-    fun importMarkdown(text: String, fallbackTitle: String = "导入的文档"): Sheet {
+    fun importMarkdown(text: String, fallbackTitle: String = L("导入的文档")): Sheet {
         val lines = text.lines()
         var root: MNode? = null
         val stack = mutableListOf<MNode>()
@@ -83,7 +85,7 @@ object TextCodec {
             val isHeading = hashCount in 1..6 && (hashCount == trimmed.length || trimmed[hashCount] == ' ' || trimmed[hashCount] == '\t')
             when {
                 isHeading -> {
-                    val title = trimmed.drop(hashCount).trim().ifEmpty { "未命名" }
+                    val title = trimmed.drop(hashCount).trim().ifEmpty { L("未命名") }
                     val node = MNode(title, (hashCount - 1).coerceAtLeast(0))
                     attach(node)
                     lastHeadingDepth = node.depth
@@ -98,7 +100,7 @@ object TextCodec {
                     // indentation alone decides nesting (depth 0 = top-level item).
                     val base = if (lastHeadingDepth < 0) 0 else lastHeadingDepth + 1
                     val depth = (base + indentLevel).coerceAtLeast(0)
-                    val title = trimmed.drop(2).trim().ifEmpty { "未命名" }
+                    val title = trimmed.drop(2).trim().ifEmpty { L("未命名") }
                     val node = MNode(title, depth)
                     attach(node)
                     lastNode = node
@@ -108,7 +110,7 @@ object TextCodec {
                 }
             }
         }
-        val r = root ?: MNode(fallbackTitle.ifBlank { "导入的文档" }, 0)
+        val r = root ?: MNode(fallbackTitle.ifBlank { L("导入的文档") }, 0)
         return Sheet(
             id = Ids.next("s"), title = r.title, root = r.toTopic(),
             structure = StructureType.MINDMAP, themeId = "aurora"
@@ -137,7 +139,7 @@ object TextCodec {
         return sb.toString()
     }
 
-    fun importOpml(xml: String, fallbackTitle: String = "导入的文档"): Sheet {
+    fun importOpml(xml: String, fallbackTitle: String = L("导入的文档")): Sheet {
         val root = parseOutlineXml(xml, "outline", "text", fallbackTitle)
         return Sheet(id = Ids.next("s"), title = root.title, root = root, structure = StructureType.MINDMAP, themeId = "aurora")
     }
@@ -163,7 +165,7 @@ object TextCodec {
         return sb.toString()
     }
 
-    fun importFreeMind(xml: String, fallbackTitle: String = "导入的文档"): Sheet {
+    fun importFreeMind(xml: String, fallbackTitle: String = L("导入的文档")): Sheet {
         val root = parseOutlineXml(xml, "node", "TEXT", fallbackTitle)
         return Sheet(id = Ids.next("s"), title = root.title, root = root, structure = StructureType.MINDMAP, themeId = "aurora")
     }
@@ -242,7 +244,7 @@ private fun parseOutlineXml(xml: String, tag: String, textAttr: String, fallback
         val name = body.substring(0, nameEnd)
         if (name != tag) continue
         val attrs = parseAttrs(body.substring(nameEnd))
-        val title = (attrs[textAttr] ?: attrs["TEXT"] ?: attrs["text"] ?: attrs["title"] ?: "").ifBlank { "未命名" }
+        val title = (attrs[textAttr] ?: attrs["TEXT"] ?: attrs["text"] ?: attrs["title"] ?: "").ifBlank { L("未命名") }
         val note = attrs["_note"] ?: attrs["NOTE"] ?: ""
         val raw = Raw(title, note)
         if (stack.isEmpty()) {
@@ -252,7 +254,7 @@ private fun parseOutlineXml(xml: String, tag: String, textAttr: String, fallback
         }
         if (!selfClosing) stack.addLast(raw)
     }
-    val rawRoot = rootHolder[0] ?: return Topic(id = Ids.next(), title = fallbackTitle.ifBlank { "导入的文档" })
+    val rawRoot = rootHolder[0] ?: return Topic(id = Ids.next(), title = fallbackTitle.ifBlank { L("导入的文档") })
     return rawRoot.toTopic()
 }
 

@@ -76,6 +76,23 @@ actual fun platformName(): String {
     }
 }
 
+actual fun systemLanguageId(): String {
+    val locale = java.util.Locale.getDefault()
+    val lang = locale.language.lowercase()
+    val country = locale.country.uppercase()
+    return when (lang) {
+        "zh" -> if (country in setOf("TW", "HK", "MO")) "zh-TW" else "zh-CN"
+        "ko" -> "ko"
+        "ja" -> "ja"
+        "ru" -> "ru"
+        "de" -> "de"
+        "fr" -> "fr"
+        "es" -> "es"
+        "ar" -> "ar"
+        else -> "en"
+    }
+}
+
 actual fun nowMillis(): Long = System.currentTimeMillis()
 
 actual fun readLocalFile(path: String): ByteArray? =

@@ -14,6 +14,10 @@ expect fun encodePng(bitmap: ImageBitmap): ByteArray
 expect fun encodeJpeg(bitmap: ImageBitmap, quality: Int): ByteArray
 expect fun makeTextMeasurer(): TextMeasurer
 expect fun platformName(): String
+
+/** Best matching HelloMind UI language id for the current system locale. */
+expect fun systemLanguageId(): String
+
 expect fun nowMillis(): Long
 
 /** Open an external URL (https / mailto). Returns false when the platform could not handle it. */

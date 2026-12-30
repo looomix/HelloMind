@@ -1,5 +1,7 @@
 package com.hellomind.app.platform
 
+import com.hellomind.app.i18n.L
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -107,22 +109,22 @@ internal class DesktopFileGate(
         onError: (String) -> Unit
     ) {
         if (pending != null) {
-            onError("请先完成当前的文件操作")
+            onError(L("请先完成当前的文件操作"))
             return
         }
         val supported = extensions.filter { it.isNotBlank() && it != "*" }
         pending = PickerRequest(
             mode = PickerMode.OPEN,
-            title = "打开文件",
-            subtitle = if (supported.isEmpty()) "选择要打开的文件" else "支持 " + supported.joinToString(" / ") { ".$it" },
+            title = L("打开文件"),
+            subtitle = if (supported.isEmpty()) L("选择要打开的文件") else L("支持 ") + supported.joinToString(" / ") { ".$it" },
             extensions = extensions,
             suggestedName = "",
-            confirmLabel = "打开",
+            confirmLabel = L("打开"),
             onConfirm = { file ->
                 scope.launch {
                     val result = withContext(Dispatchers.IO) { runCatching { Triple(file.name, file.readBytes(), file.absolutePath) } }
                     result.onSuccess { (name, bytes, path) -> onResult(name, bytes, path) }
-                        .onFailure { t -> onError("无法读取文件：${t.message ?: "未知错误"}") }
+                        .onFailure { t -> onError(L("无法读取文件：{0}", t.message ?: L("未知错误"))) }
                 }
             },
             onCancel = {}
@@ -136,17 +138,17 @@ internal class DesktopFileGate(
         onError: (String) -> Unit
     ) {
         if (pending != null) {
-            onError("请先完成当前的文件操作")
+            onError(L("请先完成当前的文件操作"))
             return
         }
         val ext = suggestedName.substringAfterLast('.', "")
         pending = PickerRequest(
             mode = PickerMode.SAVE,
-            title = "保存文件",
-            subtitle = "选择保存位置和文件名",
+            title = L("保存文件"),
+            subtitle = L("选择保存位置和文件名"),
             extensions = if (ext.isEmpty()) listOf("*") else listOf(ext),
             suggestedName = suggestedName,
-            confirmLabel = "保存",
+            confirmLabel = L("保存"),
             onConfirm = { file ->
                 scope.launch {
                     val result = withContext(Dispatchers.IO) {
@@ -165,7 +167,7 @@ internal class DesktopFileGate(
                         }
                     }
                     result.onSuccess { path -> onDone(true, path) }
-                        .onFailure { t -> onError("保存失败：${t.message ?: "无法写入文件"}") }
+                        .onFailure { t -> onError(L("保存失败：{0}", t.message ?: L("无法写入文件"))) }
                 }
             },
             onCancel = { onDone(false, null) }
@@ -234,11 +236,11 @@ private fun DesktopFilePickerDialog(gate: DesktopFileGate, request: PickerReques
     val quickPlaces = remember(request) {
         val home = File(System.getProperty("user.home") ?: ".")
         val list = ArrayList<QuickPlace>()
-        list += QuickPlace("主文件夹", "主", Brand.Indigo, home)
+        list += QuickPlace(L("主文件夹"), "⌂", Brand.Indigo, home)
         listOf(
-            Triple("桌面", "桌", File(home, "Desktop")),
-            Triple("文档", "文", File(home, "Documents")),
-            Triple("下载", "下", File(home, "Downloads"))
+            Triple(L("桌面"), "▭", File(home, "Desktop")),
+            Triple(L("文档"), "▤", File(home, "Documents")),
+            Triple(L("下载"), "↓", File(home, "Downloads"))
         ).forEach { (label, badge, dir) ->
             if (dir.isDirectory) list += QuickPlace(label, badge, Brand.Violet, dir)
         }
@@ -255,7 +257,7 @@ private fun DesktopFilePickerDialog(gate: DesktopFileGate, request: PickerReques
     fun go(dir: File) {
         val target = runCatching { dir.canonicalFile }.getOrElse { dir }
         if (!target.isDirectory || !target.canRead()) {
-            error = "无法打开该文件夹"
+            error = L("无法打开该文件夹")
             return
         }
         currentDir = target
@@ -272,18 +274,18 @@ private fun DesktopFilePickerDialog(gate: DesktopFileGate, request: PickerReques
         val raw = pathText.trim().trim('"')
         if (raw.isEmpty()) return
         val target = File(raw).let { if (it.isAbsolute) it else File(currentDir, raw) }
-        if (target.isDirectory) go(target) else error = "找不到该文件夹"
+        if (target.isDirectory) go(target) else error = L("找不到该文件夹")
     }
 
     fun createFolder() {
         val name = newFolderName.trim()
         if (name.isEmpty() || name.contains('/') || name.contains('\\')) {
-            error = "请输入有效的文件夹名称"
+            error = L("请输入有效的文件夹名称")
             return
         }
         val dir = File(currentDir, name)
         if (dir.exists()) {
-            error = "文件夹已存在"
+            error = L("文件夹已存在")
             return
         }
         if (dir.mkdirs()) {
@@ -293,7 +295,7 @@ private fun DesktopFilePickerDialog(gate: DesktopFileGate, request: PickerReques
             selected = dir
             refreshTick++
         } else {
-            error = "无法创建文件夹"
+            error = L("无法创建文件夹")
         }
     }
 
@@ -315,17 +317,17 @@ private fun DesktopFilePickerDialog(gate: DesktopFileGate, request: PickerReques
             if (candidate != null && candidate.isFile) {
                 gate.complete(candidate)
             } else {
-                error = "请选择一个文件"
+                error = L("请选择一个文件")
             }
         } else {
             val typed = fileName.trim()
             if (typed.isEmpty()) {
-                error = "请输入文件名"
+                error = L("请输入文件名")
                 return
             }
             var target = File(typed).let { if (it.isAbsolute) it else File(currentDir, typed) }
             if (target.isDirectory) {
-                error = "文件名不能是文件夹"
+                error = L("文件名不能是文件夹")
                 return
             }
             val ext = request.suggestedName.substringAfterLast('.', "")
@@ -383,7 +385,7 @@ private fun DesktopFilePickerDialog(gate: DesktopFileGate, request: PickerReques
                         .padding(8.dp)
                 ) {
                     Text(
-                        "快速访问",
+                        L("快速访问"),
                         modifier = Modifier.padding(start = 6.dp, top = 2.dp, bottom = 6.dp),
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold,
@@ -440,8 +442,8 @@ private fun DesktopFilePickerDialog(gate: DesktopFileGate, request: PickerReques
 
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        HoverTip("返回上一级文件夹") {
-                            ToolButton("↑ 上一级", enabled = currentDir.parentFile != null, onClick = {
+                        HoverTip(L("返回上一级文件夹")) {
+                            ToolButton(L("↑ 上一级"), enabled = currentDir.parentFile != null, onClick = {
                                 currentDir.parentFile?.let { go(it) }
                             })
                         }
@@ -449,13 +451,13 @@ private fun DesktopFilePickerDialog(gate: DesktopFileGate, request: PickerReques
                         SoftTextField(
                             value = pathText,
                             onValueChange = { pathText = it },
-                            placeholder = "输入文件夹路径",
+                            placeholder = L("输入文件夹路径"),
                             onEnter = { navigate() },
                             minHeight = 38.dp,
                             modifier = Modifier.weight(1f)
                         )
                         HSpace(4.dp)
-                        ToolButton("新建文件夹", onClick = {
+                        ToolButton(L("新建文件夹"), onClick = {
                             newFolderOpen = !newFolderOpen
                             newFolderName = ""
                             error = null
@@ -471,7 +473,7 @@ private fun DesktopFilePickerDialog(gate: DesktopFileGate, request: PickerReques
                             SoftTextField(
                                 value = newFolderName,
                                 onValueChange = { newFolderName = it },
-                                placeholder = "新文件夹名称",
+                                placeholder = L("新文件夹名称"),
                                 onEnter = { createFolder() },
                                 onEscape = { newFolderOpen = false; newFolderName = "" },
                                 minHeight = 36.dp,
@@ -479,8 +481,8 @@ private fun DesktopFilePickerDialog(gate: DesktopFileGate, request: PickerReques
                                 modifier = Modifier.width(300.dp)
                             )
                             HSpace(6.dp)
-                            ToolButton("创建", onClick = { createFolder() }, accent = Brand.Indigo)
-                            ToolButton("取消", onClick = { newFolderOpen = false; newFolderName = "" })
+                            ToolButton(L("创建"), onClick = { createFolder() }, accent = Brand.Indigo)
+                            ToolButton(L("取消"), onClick = { newFolderOpen = false; newFolderName = "" })
                         }
                     }
 
@@ -500,14 +502,14 @@ private fun DesktopFilePickerDialog(gate: DesktopFileGate, request: PickerReques
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                "名称",
+                                L("名称"),
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
-                                "修改时间",
+                                L("修改时间"),
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -517,7 +519,7 @@ private fun DesktopFilePickerDialog(gate: DesktopFileGate, request: PickerReques
                         if (entries.isEmpty()) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Text(
-                                    "这个文件夹里没有符合条件的项目",
+                                    L("这个文件夹里没有符合条件的项目"),
                                     fontSize = 12.5.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -569,14 +571,14 @@ private fun DesktopFilePickerDialog(gate: DesktopFileGate, request: PickerReques
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "“${overwriteFor?.name}” 已存在，要覆盖它吗？",
+                        L("“{0}” 已存在，要覆盖它吗？", overwriteFor?.name ?: ""),
                         modifier = Modifier.weight(1f),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    ToolButton("取消", onClick = { overwriteFor = null })
+                    ToolButton(L("取消"), onClick = { overwriteFor = null })
                     HSpace(4.dp)
-                    ToolButton("覆盖保存", onClick = {
+                    ToolButton(L("覆盖保存"), onClick = {
                         val target = overwriteFor
                         overwriteFor = null
                         if (target != null) gate.complete(target)
@@ -587,7 +589,7 @@ private fun DesktopFilePickerDialog(gate: DesktopFileGate, request: PickerReques
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "文件名",
+                    L("文件名"),
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -595,7 +597,7 @@ private fun DesktopFilePickerDialog(gate: DesktopFileGate, request: PickerReques
                 SoftTextField(
                     value = fileName,
                     onValueChange = { fileName = it },
-                    placeholder = if (request.mode == PickerMode.SAVE) "输入文件名" else "选择或输入文件名",
+                    placeholder = if (request.mode == PickerMode.SAVE) L("输入文件名") else L("选择或输入文件名"),
                     onEnter = { confirmNow() },
                     onEscape = { gate.cancel() },
                     requestFocusOnAppear = request.mode == PickerMode.SAVE,
@@ -603,7 +605,7 @@ private fun DesktopFilePickerDialog(gate: DesktopFileGate, request: PickerReques
                     modifier = Modifier.weight(1f)
                 )
                 HSpace(8.dp)
-                ToolButton("取消", onClick = { gate.cancel() })
+                ToolButton(L("取消"), onClick = { gate.cancel() })
                 HSpace(4.dp)
                 Box(
                     Modifier.clip(RoundedCornerShape(10.dp))
@@ -737,5 +739,5 @@ private fun listEntries(dir: File, extensions: List<String>, mode: PickerMode): 
 
 private fun formatModified(file: File): String = runCatching {
     val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(file.lastModified()))
-    if (file.isDirectory) "文件夹" else stamp
+    if (file.isDirectory) L("文件夹") else stamp
 }.getOrDefault("")

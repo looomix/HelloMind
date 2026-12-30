@@ -12,7 +12,7 @@
 
 **HelloMind 是一款开源、免费、完全离线的思维导图软件。** 它用一套 Kotlin 代码同时构建 Windows 桌面端与 Android 端，布局引擎、渲染与文件编解码全部自研，不依赖任何第三方思维导图 SDK；没有账号体系、没有广告、没有任何网络请求，你的导图只属于你自己。
 
-> 当前版本：`v0.1.5`（缩放预设与适应选中分支、小地图、右键框选缩放、视图历史、拖拽打开、最近文件、快捷键面板、深浅界面快切、鼠标滚轮缩放、自绘品牌文件选择器）· 协议：Apache-2.0
+> 当前版本：`v0.1.5`（缩放预设与适应选中分支、小地图、右键框选缩放、视图历史、拖拽打开、最近文件、快捷键面板、深浅界面快切、鼠标滚轮缩放、自绘品牌文件选择器、10 种界面语言）· 协议：Apache-2.0
 
 ## 界面预览
 
@@ -85,6 +85,7 @@
 
 - **一套代码，两端运行**：`commonMain` 承载模型、布局、渲染、编解码与全部界面；桌面端使用与主界面同源的自绘品牌风格文件选择器，Android 端使用系统文件选择器（SAF），无需存储权限。
 - **完全离线**：Android 端不声明 `INTERNET` 权限，桌面端不发起任何网络请求。
+- **10 种界面语言**：简体中文、繁體中文、English、한국어、日本語、Русский、Deutsch、Français、Español、العربية；首次启动跟随系统语言，首页顶栏「语言」或在编辑器「更多 → 切换语言…」里可随时切换并即时生效，选择会被记住。Windows 安装包启动后先选择语言再进入安装向导，并把所选语言同步给 HelloMind；安装/卸载向导文案随语言切换。
 - **自研渲染**：基于 Compose Canvas 直接绘制节点、曲线、点阵背景、外框、概要、联系线，同一套绘制代码复用于画布、模板缩略图与图片 / PDF 导出。
 - **LOGO 与品牌**：靛蓝 → 紫渐变圆角图标内嵌对话气泡与 H 型节点连线，珊瑚橙作为点睛色；README 横幅、应用图标、应用内标识与窗口图标均由同一份母版生成。
 
@@ -278,6 +279,7 @@ meta.json       # 应用名（app）、格式版本（format）、首张画布�
 - **Editing**: notes, labels, 12 emoji markers, hyperlinks, tasks (progress + priority), collapse, reorder, boundaries, summaries, relationships, collapsible & resizable outline/inspector panels (remembered between launches, `Alt+1`/`Alt+2`/`F9`), right-click context menu, live search (`Ctrl+F`, `Enter`/`Shift+Enter`/`F3`), undoable delete/label toasts, unlimited undo/redo
 - **Navigation**: wheel pans the canvas, `Ctrl`+wheel (or trackpad pinch) zooms, `Ctrl+=`/`-`/`0`/`1` zoom shortcuts, `F` centres the selected topic, double-click on blank canvas deselects, hover tooltips throughout
 - **Interop**: open & save `.hmm` (ZIP with `document.json` + `meta.json`); import & export `.xmind` (XMind 2020+ `content.json`); import & export Markdown, OPML, FreeMind `.mm`; export PNG, JPEG, SVG, PDF
+- **10 UI languages**: 简体中文, 繁體中文, English, 한국어, 日本語, Русский, Deutsch, Français, Español, العربية. The app follows the system language on first launch and can switch instantly from the home header **Language** button or **More → Switch Language…** in the editor; the choice is remembered. The Windows installer starts with a language picker, localizes the whole setup/uninstall wizard, and syncs the selected language to HelloMind.
 - **Privacy first**: no accounts, no ads, no network calls; the Android build does not request the `INTERNET` permission
 - **Build**: `python scripts/gen_icons.py`, then `gradle :composeApp:desktopTest`, `:composeApp:assembleDebug`, `:composeApp:createDistributable`, then `pwsh scripts/build_setup.ps1 -Version 0.1.5` for the Windows installer (requires .NET 10 SDK). See `.github/workflows/build.yml` for CI.
 

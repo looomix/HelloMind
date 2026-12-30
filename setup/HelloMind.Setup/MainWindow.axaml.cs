@@ -21,8 +21,11 @@ public partial class MainWindow : Window
 {
     private enum Phase { Ready, Installing, Done, Error, Uninstalling, UninstallDone }
 
-    private static readonly IReadOnlyList<string> InstallSteps = new[] { "准备", "复制文件", "写入集成", "完成" };
-    private static readonly IReadOnlyList<string> UninstallSteps = new[] { "准备", "移除文件", "清理登记", "完成" };
+    private static IReadOnlyList<string> InstallSteps() =>
+        new[] { SetupLoc.T("准备"), SetupLoc.T("复制文件"), SetupLoc.T("写入集成"), SetupLoc.T("完成") };
+
+    private static IReadOnlyList<string> UninstallSteps() =>
+        new[] { SetupLoc.T("准备"), SetupLoc.T("移除文件"), SetupLoc.T("清理登记"), SetupLoc.T("完成") };
 
     private static readonly IBrush MutedBrush = new SolidColorBrush(Color.Parse("#6B6887"));
     private static readonly IBrush ErrorBrush = new SolidColorBrush(Color.Parse("#D92D4B"));
@@ -41,6 +44,7 @@ public partial class MainWindow : Window
     private PayloadStats? _stats;
     private bool _cancelRequested;
     private bool _hasLegacyMsi;
+    private bool _installInitialized;
 
     public MainWindow() : this(false)
     {
@@ -50,7 +54,7 @@ public partial class MainWindow : Window
     {
         _uninstallMode = uninstallMode;
         InitializeComponent();
-        Title = _uninstallMode ? "HelloMind 卸载程序" : "HelloMind 安装程序";
+        Title = _uninstallMode ? SetupLoc.T("HelloMind 卸载程序") : SetupLoc.T("HelloMind 安装程序");
 
         try
         {
@@ -60,7 +64,11 @@ public partial class MainWindow : Window
             using (var ico = AssetLoader.Open(new Uri($"avares://{assemblyName}/Assets/app.ico")))
                 Icon = new WindowIcon(ico);
             using (var png = AssetLoader.Open(new Uri($"avares://{assemblyName}/Assets/app.png")))
+            {
                 LogoImage.Source = new Bitmap(png);
+                png.Position = 0;
+                GateLogoImage.Source = new Bitmap(png);
+            }
         }
         catch
         {
@@ -68,6 +76,18 @@ public partial class MainWindow : Window
         }
 
         VersionChip.Text = $"v{InstallerEngine.AppVersion} · Windows x64";
+        GateVersionChip.Text = VersionChip.Text;
+        LanguageCombo.ItemsSource = SetupLoc.Languages;
+        int defaultLanguageIndex = 0;
+        for (int i = 0; i < SetupLoc.Languages.Count; i++)
+        {
+            if (SetupLoc.Languages[i].Id == SetupLoc.SystemDefaultId)
+            {
+                defaultLanguageIndex = i;
+                break;
+            }
+        }
+        LanguageCombo.SelectedIndex = defaultLanguageIndex;
 
         _smoothing = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
         _smoothing.Tick += (_, _) => OnSmoothTick();
@@ -84,9 +104,82 @@ public partial class MainWindow : Window
         };
 
         if (_uninstallMode)
+        {
+            SetupLoc.SetLanguage(SetupLoc.SystemDefaultId);
+            LanguageGate.IsVisible = false;
+            MainContent.IsVisible = true;
             InitUninstallMode();
+        }
         else
+        {
+            LanguageGate.IsVisible = true;
+            MainContent.IsVisible = false;
+            var initial = LanguageCombo.SelectedItem as SetupLanguage ?? SetupLoc.Languages[0];
+            SetupLoc.SetLanguage(initial.Id);
+            ApplyGateLanguage();
+        }
+    }
+
+    private SetupLanguage SelectedGateLanguage =>
+        LanguageCombo.SelectedItem as SetupLanguage ?? SetupLoc.Languages[0];
+
+    private void LanguageCombo_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (LanguageGate == null || !LanguageGate.IsVisible)
+            return;
+        SetupLoc.SetLanguage(SelectedGateLanguage.Id);
+        ApplyGateLanguage();
+    }
+
+    private void LanguageContinue_Click(object? sender, RoutedEventArgs e)
+    {
+        SetupLoc.SetLanguage(SelectedGateLanguage.Id);
+        LanguageGate.IsVisible = false;
+        MainContent.IsVisible = true;
+        if (!_installInitialized)
+        {
+            _installInitialized = true;
             InitInstallMode();
+        }
+        ApplyChromeLanguage();
+        UpdateDestHint();
+        ClearDetail();
+    }
+
+    private void ApplyGateLanguage()
+    {
+        GateBrandLine.Text = SetupLoc.T("HelloMind 安装程序");
+        GateTitle.Text = SetupLoc.T("选择语言");
+        GateSubtitle.Text = SetupLoc.T("开始前，请选择你希望使用的界面语言。");
+        GateHint.Text = SetupLoc.T("安装完成后，可在 HelloMind 内随时切换语言。");
+        GateContinueButton.Content = SetupLoc.T("继续");
+        GateFootText.Text = SetupLoc.T("仅写入当前用户 · 自动关联导图格式 · 无需管理员权限");
+        ToolTip.SetTip(GateMinimizeButton, SetupLoc.T("最小化"));
+        ToolTip.SetTip(GateCloseButton, SetupLoc.T("关闭"));
+    }
+
+    private void ApplyChromeLanguage()
+    {
+        Title = _uninstallMode ? SetupLoc.T("HelloMind 卸载程序") : SetupLoc.T("HelloMind 安装程序");
+        HeadlineText.Text = _uninstallMode ? SetupLoc.T("卸载 HelloMind") : SetupLoc.T("安装 HelloMind");
+        SubText.Text = _uninstallMode
+            ? SetupLoc.T("将移除 HelloMind 的程序文件、快捷方式、文件关联与卸载登记，默认保留你的设置与恢复记录。")
+            : SetupLoc.T("开源、离线、无广告的思维导图，让想法清晰生长。");
+        DestinationLabel.Text = _uninstallMode ? SetupLoc.T("卸载位置") : SetupLoc.T("安装位置");
+        DestText.Watermark = SetupLoc.T("例如 D:\\Apps\\HelloMind");
+        ToolTip.SetTip(DestText, SetupLoc.T("可直接输入任意安装路径，不存在的文件夹会自动创建"));
+        ChangeDirButton.Content = SetupLoc.T("更改…");
+        ToolTip.SetTip(ChangeDirButton, SetupLoc.T("选择安装位置；选中磁盘根目录或已有文件夹时会自动创建其下的 HelloMind 文件夹"));
+        DesktopShortcutBox.Content = SetupLoc.T("创建桌面快捷方式");
+        LaunchAfterBox.Content = SetupLoc.T("安装完成后启动 HelloMind");
+        RemoveDataBox.Content = SetupLoc.T("同时删除设置与恢复记录");
+        FootNote.Text = _uninstallMode
+            ? SetupLoc.T("仅移除当前用户安装 · 卸载时自动解除文件关联 · 完全离线")
+            : SetupLoc.T("仅写入当前用户 · 自动关联导图格式 · 无需管理员权限");
+        OpenFolderButton.Content = SetupLoc.T("打开安装目录");
+        ProgressLine.Labels = _uninstallMode ? UninstallSteps() : InstallSteps();
+        ToolTip.SetTip(MinimizeButton, SetupLoc.T("最小化"));
+        ToolTip.SetTip(CloseButton, SetupLoc.T("关闭"));
     }
 
     private void InitInstallMode()
@@ -94,10 +187,11 @@ public partial class MainWindow : Window
         _installDir = InstallerEngine.ResolveDefaultInstallDir(InstallerEngine.ReadRegisteredInstallLocation());
         DestText.IsReadOnly = false;
         DestText.Text = _installDir;
-        ProgressLine.Labels = InstallSteps;
-        StageText.Text = "准备安装";
-        DestHint.Text = "正在读取安装包信息…";
+        ProgressLine.Labels = InstallSteps();
+        StageText.Text = SetupLoc.T("准备安装");
+        DestHint.Text = SetupLoc.T("正在读取安装包信息…");
         _hasLegacyMsi = InstallerEngine.FindLegacyMsiProducts().Count > 0;
+        ApplyChromeLanguage();
         ApplyReadyUi();
         _ = LoadStatsAsync();
     }
@@ -105,23 +199,20 @@ public partial class MainWindow : Window
     private void InitUninstallMode()
     {
         _uninstallDir = ResolveUninstallDir();
-        HeadlineText.Text = "卸载 HelloMind";
-        SubText.Text = "将移除 HelloMind 的程序文件、快捷方式、文件关联与卸载登记，默认保留你的设置与恢复记录。";
-        DestinationLabel.Text = "卸载位置";
+        ApplyChromeLanguage();
         DestText.IsReadOnly = true;
         DestText.Text = _uninstallDir;
         ChangeDirButton.IsVisible = false;
         DesktopShortcutBox.IsVisible = false;
         LaunchAfterBox.IsVisible = false;
         RemoveDataBox.IsVisible = true;
-        ProgressLine.Labels = UninstallSteps;
-        StageText.Text = "准备卸载";
-        FootNote.Text = "仅移除当前用户安装 · 卸载时自动解除文件关联 · 完全离线";
+        ProgressLine.Labels = UninstallSteps();
+        StageText.Text = SetupLoc.T("准备卸载");
 
         bool exists = SafeFileExists(Path.Combine(_uninstallDir, "HelloMind.exe"));
         DestHint.Text = exists
-            ? "程序目录、开始菜单、桌面快捷方式与文件关联将被移除"
-            : "未找到已安装的 HelloMind，可能已被移除。";
+            ? SetupLoc.T("程序目录、开始菜单、桌面快捷方式与文件关联将被移除")
+            : SetupLoc.T("未找到已安装的 HelloMind，可能已被移除。");
         ApplyReadyUi();
     }
 
@@ -183,13 +274,13 @@ public partial class MainWindow : Window
 
         bool existing = SafeFileExists(Path.Combine(_installDir, "HelloMind.exe"));
         string space = _stats is { InstalledBytes: > 0 } s
-            ? $"约 {Math.Max(1, s.InstalledBytes / 1048576.0):0} MB"
-            : "约 130 MB";
+            ? SetupLoc.F("约 {0} MB", Math.Max(1, s.InstalledBytes / 1048576.0).ToString("0"))
+            : SetupLoc.T("约 130 MB");
         DestHint.Text = existing
-            ? $"检测到已有 HelloMind，将覆盖升级到 v{InstallerEngine.AppVersion} · 需要{space} 空间"
+            ? SetupLoc.F("检测到已有 HelloMind，将覆盖升级到 v{0} · 需要 {1} 空间", InstallerEngine.AppVersion, space)
             : _hasLegacyMsi
-                ? $"检测到旧版 MSI 安装，将自动迁移到新版 · 需要{space} 空间"
-                : $"需要{space} 空间 · 无需管理员权限 · 完全离线安装";
+                ? SetupLoc.F("检测到旧版 MSI 安装，将自动迁移到新版 · 需要 {0} 空间", space)
+                : SetupLoc.F("需要 {0} 空间 · 无需管理员权限 · 完全离线安装", space);
     }
 
     // ── 动画与进度 ──
@@ -307,7 +398,7 @@ public partial class MainWindow : Window
         try { _cts?.Cancel(); } catch (ObjectDisposedException) { /* 已结束 */ }
         SecondaryButton.IsEnabled = false;
         DetailText.Foreground = MutedBrush;
-        DetailText.Text = "正在取消…";
+        DetailText.Text = SetupLoc.T("正在取消…");
     }
 
     private void Close_Click(object? sender, RoutedEventArgs e) => Close();
@@ -341,7 +432,7 @@ public partial class MainWindow : Window
 
             var options = new FolderPickerOpenOptions
             {
-                Title = "选择 HelloMind 的安装位置",
+                Title = SetupLoc.T("选择 HelloMind 的安装位置"),
                 AllowMultiple = false,
                 SuggestedStartLocation = start
             };
@@ -395,12 +486,12 @@ public partial class MainWindow : Window
             }
             else
             {
-                ShowErrorOnDetail("安装目录不存在。");
+                ShowErrorOnDetail(SetupLoc.T("安装目录不存在。"));
             }
         }
         catch (Exception ex)
         {
-            ShowErrorOnDetail("无法打开安装目录：" + ex.Message);
+            ShowErrorOnDetail(SetupLoc.F("无法打开安装目录：{0}", ex.Message));
         }
     }
 
@@ -422,7 +513,7 @@ public partial class MainWindow : Window
         {
             e.Cancel = true;
             DetailText.Foreground = MutedBrush;
-            DetailText.Text = "正在处理，请等待完成或先点击「取消」。";
+            DetailText.Text = SetupLoc.T("正在处理，请等待完成或先点击「取消」。");
             return;
         }
 
@@ -461,10 +552,10 @@ public partial class MainWindow : Window
         ProgressLine.Progress = 0;
         ProgressLine.StepIndex = 0;
         ProgressLine.State = BrandProgressState.Working;
-        StageText.Text = "准备安装";
+        StageText.Text = SetupLoc.T("准备安装");
         BytesText.Text = string.Empty;
         DetailText.Foreground = MutedBrush;
-        DetailText.Text = "正在准备…";
+        DetailText.Text = SetupLoc.T("正在准备…");
         ToolTip.SetTip(DetailText, null);
         _cts = new CancellationTokenSource();
         ApplyBusyUi();
@@ -474,18 +565,19 @@ public partial class MainWindow : Window
             var progress = new CallbackProgress<InstallProgress>(OnInstallProgress);
             bool desktopShortcut = DesktopShortcutBox.IsChecked == true;
             bool launchAfter = LaunchAfterBox.IsChecked == true;
-            await Task.Run(() => _engine.InstallAsync(_installDir, desktopShortcut, progress, _cts.Token));
+            string language = SetupLoc.Current;
+            await Task.Run(() => _engine.InstallAsync(_installDir, desktopShortcut, progress, _cts.Token, language));
 
             _phase = Phase.Done;
             _target = 1;
             ProgressLine.StepIndex = 3;
             ProgressLine.State = BrandProgressState.Success;
-            StageText.Text = "全部完成";
+            StageText.Text = SetupLoc.T("全部完成");
             DetailText.Text = string.Empty;
             var s = _stats;
             BytesText.Text = s is { FileCount: > 0 }
-                ? $"{s.FileCount} 个文件 · {s.InstalledBytes / 1048576.0:0.0} MB 已就绪"
-                : "已就绪";
+                ? SetupLoc.F("{0} 个文件 · {1} MB 已就绪", s.FileCount, (s.InstalledBytes / 1048576.0).ToString("0.0"))
+                : SetupLoc.T("已就绪");
 
             for (int i = 0; i < 30 && _displayed < 0.999; i++)
                 await Task.Delay(20);
@@ -503,22 +595,22 @@ public partial class MainWindow : Window
             ResetProgress();
             _phase = Phase.Ready;
             ApplyReadyUi();
-            StageText.Text = "准备安装";
+            StageText.Text = SetupLoc.T("准备安装");
             BytesText.Text = string.Empty;
             DetailText.Foreground = MutedBrush;
-            DetailText.Text = "已取消安装，没有留下半成品文件。";
+            DetailText.Text = SetupLoc.T("已取消安装，没有留下半成品文件。");
         }
         catch (Exception ex)
         {
             _phase = Phase.Error;
             ProgressLine.State = BrandProgressState.Error;
-            StageText.Text = "安装失败";
+            StageText.Text = SetupLoc.T("安装失败");
             BytesText.Text = string.Empty;
             DetailText.Foreground = ErrorBrush;
             DetailText.Text = ex.Message;
             ToolTip.SetTip(DetailText, ex.Message);
             UpdateDestHint();
-            ApplyErrorUi("重试安装");
+            ApplyErrorUi(SetupLoc.T("重试安装"));
         }
         finally
         {
@@ -535,7 +627,7 @@ public partial class MainWindow : Window
             string exe = Path.Combine(_installDir, "HelloMind.exe");
             if (!File.Exists(exe))
             {
-                ShowErrorOnDetail("未找到 HelloMind.exe，请重新安装。");
+                ShowErrorOnDetail(SetupLoc.T("未找到 HelloMind.exe，请重新安装。"));
                 return false;
             }
             Process.Start(new ProcessStartInfo
@@ -548,7 +640,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            ShowErrorOnDetail("启动 HelloMind 失败：" + ex.Message);
+            ShowErrorOnDetail(SetupLoc.F("启动 HelloMind 失败：{0}", ex.Message));
             return false;
         }
     }
@@ -565,11 +657,11 @@ public partial class MainWindow : Window
         ProgressLine.Progress = 0;
         ProgressLine.StepIndex = 0;
         ProgressLine.State = BrandProgressState.Working;
-        ProgressLine.Labels = UninstallSteps;
-        StageText.Text = "准备卸载";
+        ProgressLine.Labels = UninstallSteps();
+        StageText.Text = SetupLoc.T("准备卸载");
         BytesText.Text = string.Empty;
         DetailText.Foreground = MutedBrush;
-        DetailText.Text = "正在检查安装目录…";
+        DetailText.Text = SetupLoc.T("正在检查安装目录…");
         ToolTip.SetTip(DetailText, null);
         _cts = new CancellationTokenSource();
         ApplyBusyUi();
@@ -584,7 +676,7 @@ public partial class MainWindow : Window
             _target = 1;
             ProgressLine.StepIndex = 3;
             ProgressLine.State = BrandProgressState.Success;
-            StageText.Text = "全部完成";
+            StageText.Text = SetupLoc.T("全部完成");
             DetailText.Text = string.Empty;
             BytesText.Text = string.Empty;
             for (int i = 0; i < 30 && _displayed < 0.999; i++)
@@ -600,38 +692,38 @@ public partial class MainWindow : Window
             ResetProgress();
             _phase = Phase.Ready;
             ApplyReadyUi();
-            StageText.Text = "准备卸载";
+            StageText.Text = SetupLoc.T("准备卸载");
             DetailText.Foreground = MutedBrush;
             if (!SafeFileExists(Path.Combine(_uninstallDir, "HelloMind.exe")))
             {
                 _pendingCleanupDir = _uninstallDir;
                 PrimaryButton.IsEnabled = false;
-                DestHint.Text = "部分程序文件已移除；关闭窗口后将清理剩余安装目录。";
-                DetailText.Text = "已取消卸载（部分文件已移除）。";
+                DestHint.Text = SetupLoc.T("部分程序文件已移除；关闭窗口后将清理剩余安装目录。");
+                DetailText.Text = SetupLoc.T("已取消卸载（部分文件已移除）。");
             }
             else
             {
-                DetailText.Text = "已取消卸载。";
+                DetailText.Text = SetupLoc.T("已取消卸载。");
             }
         }
         catch (Exception ex)
         {
             _phase = Phase.Error;
             ProgressLine.State = BrandProgressState.Error;
-            StageText.Text = "卸载未完成";
+            StageText.Text = SetupLoc.T("卸载未完成");
             DetailText.Foreground = ErrorBrush;
             DetailText.Text = ex.Message;
             ToolTip.SetTip(DetailText, ex.Message);
             if (!SafeFileExists(Path.Combine(_uninstallDir, "HelloMind.exe")))
             {
                 _pendingCleanupDir = _uninstallDir;
-                DestHint.Text = "程序文件已大部分移除，关闭窗口后将清理剩余安装目录。";
+                DestHint.Text = SetupLoc.T("程序文件已大部分移除，关闭窗口后将清理剩余安装目录。");
             }
             else
             {
-                DestHint.Text = "部分项目未能移除，请先关闭 HelloMind 后重试。";
+                DestHint.Text = SetupLoc.T("部分项目未能移除，请先关闭 HelloMind 后重试。");
             }
-            ApplyErrorUi("重试卸载");
+            ApplyErrorUi(SetupLoc.T("重试卸载"));
         }
         finally
         {
@@ -646,7 +738,7 @@ public partial class MainWindow : Window
     private void ApplyReadyUi()
     {
         PrimaryButton.IsVisible = true;
-        SecondaryButton.Content = "取消";
+        SecondaryButton.Content = SetupLoc.T("取消");
         SecondaryButton.IsEnabled = true;
         ChangeDirButton.IsEnabled = !_uninstallMode;
         DestText.IsReadOnly = _uninstallMode;
@@ -659,12 +751,12 @@ public partial class MainWindow : Window
         ToolTip.SetTip(DetailText, null);
         if (_uninstallMode)
         {
-            PrimaryButton.Content = "卸载 HelloMind";
+            PrimaryButton.Content = SetupLoc.T("卸载 HelloMind");
             PrimaryButton.IsEnabled = SafeFileExists(Path.Combine(_uninstallDir, "HelloMind.exe"));
         }
         else
         {
-            PrimaryButton.Content = "立即安装";
+            PrimaryButton.Content = SetupLoc.T("立即安装");
             PrimaryButton.IsEnabled = true;
         }
     }
@@ -673,8 +765,8 @@ public partial class MainWindow : Window
     {
         PrimaryButton.IsVisible = true;
         PrimaryButton.IsEnabled = false;
-        PrimaryButton.Content = _uninstallMode ? "正在卸载…" : "正在安装…";
-        SecondaryButton.Content = "取消";
+        PrimaryButton.Content = _uninstallMode ? SetupLoc.T("正在卸载…") : SetupLoc.T("正在安装…");
+        SecondaryButton.Content = SetupLoc.T("取消");
         SecondaryButton.IsEnabled = true;
         ChangeDirButton.IsEnabled = false;
         DestText.IsReadOnly = true;
@@ -690,7 +782,7 @@ public partial class MainWindow : Window
         PrimaryButton.IsVisible = true;
         PrimaryButton.IsEnabled = true;
         PrimaryButton.Content = primaryText;
-        SecondaryButton.Content = "关闭";
+        SecondaryButton.Content = SetupLoc.T("关闭");
         SecondaryButton.IsEnabled = true;
         ChangeDirButton.IsEnabled = !_uninstallMode && _phase == Phase.Error;
         DestText.IsReadOnly = _uninstallMode;
@@ -704,18 +796,18 @@ public partial class MainWindow : Window
 
     private void ApplyDoneUi()
     {
-        HeadlineText.Text = "安装完成";
-        SubText.Text = "HelloMind 已安装到你的电脑。随时记录灵感，离线整理每一个想法。";
-        DestHint.Text = $"已安装 v{InstallerEngine.AppVersion} · 已关联 {InstallerEngine.AssociatedExtensions.Count} 种兼容格式 · 可随时卸载";
+        HeadlineText.Text = SetupLoc.T("安装完成");
+        SubText.Text = SetupLoc.T("HelloMind 已安装到你的电脑。随时记录灵感，离线整理每一个想法。");
+        DestHint.Text = SetupLoc.F("已安装 v{0} · 已关联 {1} 种兼容格式 · 可随时卸载", InstallerEngine.AppVersion, InstallerEngine.AssociatedExtensions.Count);
         ChangeDirButton.IsEnabled = false;
         DestText.IsReadOnly = true;
         OptionsPanel.IsVisible = false;
         OpenFolderButton.IsVisible = true;
         FootNote.IsVisible = false;
-        SecondaryButton.Content = "完成";
+        SecondaryButton.Content = SetupLoc.T("完成");
         SecondaryButton.IsEnabled = true;
         PrimaryButton.IsVisible = true;
-        PrimaryButton.Content = "启动 HelloMind";
+        PrimaryButton.Content = SetupLoc.T("启动 HelloMind");
         PrimaryButton.IsEnabled = true;
         DetailText.Foreground = MutedBrush;
         DetailText.Text = string.Empty;
@@ -724,15 +816,15 @@ public partial class MainWindow : Window
 
     private void ApplyUninstallDoneUi(bool removedUserData)
     {
-        HeadlineText.Text = "卸载完成";
-        SubText.Text = "HelloMind 已从这台电脑移除。关闭此窗口后将自动清理安装目录。";
-        DestHint.Text = removedUserData ? "已一并删除设置与恢复记录" : "设置、恢复记录与偏好已保留";
+        HeadlineText.Text = SetupLoc.T("卸载完成");
+        SubText.Text = SetupLoc.T("HelloMind 已从这台电脑移除。关闭此窗口后将自动清理安装目录。");
+        DestHint.Text = removedUserData ? SetupLoc.T("已一并删除设置与恢复记录") : SetupLoc.T("设置、恢复记录与偏好已保留");
         ChangeDirButton.IsEnabled = false;
         DestText.IsReadOnly = true;
         OptionsPanel.IsVisible = false;
         OpenFolderButton.IsVisible = false;
         FootNote.IsVisible = false;
-        SecondaryButton.Content = "完成";
+        SecondaryButton.Content = SetupLoc.T("完成");
         SecondaryButton.IsEnabled = true;
         PrimaryButton.IsVisible = false;
         PrimaryButton.IsEnabled = false;

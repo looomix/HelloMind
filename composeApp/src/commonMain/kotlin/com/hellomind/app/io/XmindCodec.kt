@@ -1,5 +1,7 @@
 package com.hellomind.app.io
 
+import com.hellomind.app.i18n.L
+
 import com.hellomind.app.model.Ids
 import com.hellomind.app.model.MARKER_PALETTE
 import com.hellomind.app.model.MindMapDoc
@@ -198,18 +200,18 @@ object XmindCodec {
     /** Like [import] but throws [IllegalArgumentException] with a human-readable reason. */
     fun importChecked(bytes: ByteArray): MindMapDoc {
         val isZip = bytes.size >= 2 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()
-        if (!isZip) throw IllegalArgumentException("不是有效的 .xmind 压缩包")
+        if (!isZip) throw IllegalArgumentException(L("不是有效的 .xmind 压缩包"))
         val entries = try {
             ZipCodec.unzip(bytes)
         } catch (t: Throwable) {
-            throw IllegalArgumentException("不是有效的 .xmind 压缩包", t)
+            throw IllegalArgumentException(L("不是有效的 .xmind 压缩包"), t)
         }
         val content = entries["content.json"]
         if (content == null) {
             if (entries.containsKey("content.xml")) {
-                throw IllegalArgumentException("该 .xmind 为 XMind 8 旧格式（content.xml），当前版本仅支持 XMind 2020 及以上版本")
+                throw IllegalArgumentException(L("该 .xmind 为 XMind 8 旧格式（content.xml），当前版本仅支持 XMind 2020 及以上版本"))
             }
-            throw IllegalArgumentException("无效的 .xmind 文件：缺少 content.json")
+            throw IllegalArgumentException(L("无效的 .xmind 文件：缺少 content.json"))
         }
         return importContentArrayChecked(content.decodeToString())
     }
@@ -220,13 +222,13 @@ object XmindCodec {
         val root = try {
             json.parseToJsonElement(contentJson)
         } catch (t: Throwable) {
-            throw IllegalArgumentException("content.json 解析失败：文件内容不是有效的 XMind 数据", t)
+            throw IllegalArgumentException(L("content.json 解析失败：文件内容不是有效的 XMind 数据"), t)
         }
         val arr: JsonArray = when (root) {
             is JsonArray -> root
             is JsonObject -> root["sheets"] as? JsonArray
-                ?: throw IllegalArgumentException("content.json 解析失败：缺少 sheets 字段")
-            else -> throw IllegalArgumentException("content.json 解析失败：数据结构无法识别")
+                ?: throw IllegalArgumentException(L("content.json 解析失败：缺少 sheets 字段"))
+            else -> throw IllegalArgumentException(L("content.json 解析失败：数据结构无法识别"))
         }
         val sheets = arr.mapNotNull { el ->
             val o = el as? JsonObject ?: return@mapNotNull null
@@ -247,7 +249,7 @@ object XmindCodec {
                 relationships = rels
             )
         }
-        if (sheets.isEmpty()) throw IllegalArgumentException("该 .xmind 文件中没有可导入的画布")
+        if (sheets.isEmpty()) throw IllegalArgumentException(L("该 .xmind 文件中没有可导入的画布"))
         return MindMapDoc(sheets = sheets)
     }
 

@@ -1,10 +1,11 @@
 package com.hellomind.app.model
 
+import com.hellomind.app.i18n.L
 import kotlinx.serialization.Serializable
 import kotlin.random.Random
 
 @Serializable
-enum class StructureType(val label: String, val desc: String) {
+enum class StructureType(val labelKey: String, val descKey: String) {
     MINDMAP("思维导图", "向右左均衡发散"),
     LOGIC_RIGHT("逻辑图", "自左向右单向展开"),
     LOGIC_LEFT("逻辑图·左", "自右向左单向展开"),
@@ -12,7 +13,10 @@ enum class StructureType(val label: String, val desc: String) {
     TREE_TABLE("树型表格", "按层级分列的表格"),
     TIMELINE("时间轴", "沿横轴交替排布"),
     FISHBONE("鱼骨图", "因果分析骨架"),
-    BRACKET("括号图", "整体与局部的包含关系")
+    BRACKET("括号图", "整体与局部的包含关系");
+
+    val label: String get() = L(labelKey)
+    val desc: String get() = L(descKey)
 }
 
 @Serializable

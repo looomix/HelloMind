@@ -1,5 +1,7 @@
 package com.hellomind.app
 
+import com.hellomind.app.i18n.L
+
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -166,7 +168,7 @@ class AppController(
     private fun pickOpen() {
         val g = gate
         if (g == null) {
-            state.toast("文件功能尚未就绪")
+            state.toast(L("文件功能尚未就绪"))
             return
         }
         g.openFile(OPEN_EXTENSIONS, onResult = { name, bytes, path -> parseAsync(name, bytes, path) }, onError = { msg -> state.toast(msg) })
@@ -179,7 +181,7 @@ class AppController(
 
     fun openRecent(entry: RecentFile) {
         if (entry.path.isBlank()) {
-            state.toast("无法定位该文件，请重新打开")
+            state.toast(L("无法定位该文件，请重新打开"))
             return
         }
         guard {
@@ -188,7 +190,7 @@ class AppController(
                 val bytes = res.getOrNull()
                 if (bytes == null) {
                     state.removeRecent(entry.path)
-                    state.toast("文件已被移动或删除：${entry.name}")
+                    state.toast(L("文件已被移动或删除：{0}", entry.name))
                 } else {
                     parseAsync(entry.name, bytes, entry.path)
                 }
@@ -201,13 +203,13 @@ class AppController(
             val res = withContext(Dispatchers.Default) { runCatching { DocCodec.parseAny(name, bytes) } }
             res.onSuccess { doc ->
                 if (doc == null || doc.sheets.isEmpty()) {
-                    state.toast("无法识别该文件：$name（支持 .hmm / .xmind / .md / .opml / .mm）")
+                    state.toast(L("无法识别该文件：{0}（支持 .hmm / .xmind / .md / .opml / .mm）", name))
                 } else {
                     state.openDoc(name, doc, path)
                     clearSnapshotAsync()
                 }
             }.onFailure { t ->
-                state.toast("打开失败：${describeError(t)}")
+                state.toast(L("打开失败：{0}", describeError(t)))
             }
         }
     }
@@ -215,7 +217,7 @@ class AppController(
     fun doSave(onDone: ((Boolean) -> Unit)? = null) {
         val g = gate
         if (g == null) {
-            state.toast("文件功能尚未就绪")
+            state.toast(L("文件功能尚未就绪"))
             onDone?.invoke(false)
             return
         }
@@ -224,7 +226,7 @@ class AppController(
         val bytes = try {
             DocCodec.writeHmm(state.doc)
         } catch (t: Throwable) {
-            state.toast("保存失败：${describeError(t)}")
+            state.toast(L("保存失败：{0}", describeError(t)))
             onDone?.invoke(false)
             return
         }
@@ -239,7 +241,7 @@ class AppController(
                     state.markSaved(savedName, path, state.sheet.title)
                     clearSnapshotAsync()
                 } else {
-                    state.toast("已取消保存")
+                    state.toast(L("已取消保存"))
                 }
                 onDone?.invoke(ok)
             },
@@ -253,7 +255,7 @@ class AppController(
     fun export(kind: ExportKind) {
         val g = gate
         if (g == null) {
-            state.toast("文件功能尚未就绪")
+            state.toast(L("文件功能尚未就绪"))
             return
         }
         // Fold an active inline edit into the document so exports include the latest text.
@@ -262,7 +264,7 @@ class AppController(
         val theme = state.theme
         val doc = state.doc
         val fileName = state.safeSheetTitle() + "." + kind.ext
-        state.toast("正在导出 ${kind.label}…")
+        state.toast(L("正在导出 {0}…", kind.label))
         scope.launch {
             val res = withContext(Dispatchers.Default) {
                 runCatching {
@@ -289,12 +291,12 @@ class AppController(
                             state.noteLastDir(path)
                         }
                         val outName = path?.substringAfterLast('/')?.substringAfterLast('\\')?.takeIf { it.isNotBlank() } ?: fileName
-                        state.toast(if (ok) "已导出 ${kind.label}：$outName" else "已取消导出")
+                        state.toast(if (ok) L("已导出 {0}：{1}", kind.label, outName) else L("已取消导出"))
                     },
-                    onError = { msg -> state.toast("导出失败：$msg") }
+                    onError = { msg -> state.toast(L("导出失败：{0}", msg)) }
                 )
             }.onFailure { t ->
-                state.toast("导出失败：${describeError(t)}")
+                state.toast(L("导出失败：{0}", describeError(t)))
             }
         }
     }
@@ -371,10 +373,10 @@ class AppController(
     }
 
     private fun describeError(t: Throwable): String = when (t) {
-        is OutOfMemoryError -> "图片过大，内存不足（请缩小导图后重试）"
-        is IllegalArgumentException -> t.message?.takeIf { it.isNotBlank() } ?: "文件格式不受支持或已损坏"
+        is OutOfMemoryError -> L("图片过大，内存不足（请缩小导图后重试）")
+        is IllegalArgumentException -> t.message?.takeIf { it.isNotBlank() } ?: L("文件格式不受支持或已损坏")
         else -> t.message?.takeIf { it.isNotBlank() && it.any { c -> c.code > 127 } }
-            ?: "操作失败，文件格式可能不受支持或已损坏"
+            ?: L("操作失败，文件格式可能不受支持或已损坏")
     }
 
     companion object {
