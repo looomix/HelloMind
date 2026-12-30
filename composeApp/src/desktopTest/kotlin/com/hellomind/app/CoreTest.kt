@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import org.jetbrains.skia.Image
 import com.hellomind.app.io.DocCodec
+import com.hellomind.app.i18n.L
 import com.hellomind.app.io.Exporters
 import com.hellomind.app.io.TextCodec
 import com.hellomind.app.io.XmindCodec
@@ -264,7 +265,7 @@ class CoreTest {
         assertEquals("_COM1", DocCodec.sanitizeFileName("COM1"))
         assertEquals("_lpt9", DocCodec.sanitizeFileName("lpt9"))
         assertEquals("a_b_c", DocCodec.sanitizeFileName("a/b:c"))
-        assertEquals("未命名导图", DocCodec.sanitizeFileName("   ...  "))
+        assertEquals(L("未命名导图"), DocCodec.sanitizeFileName("   ...  "))
         assertEquals("COM10", DocCodec.sanitizeFileName("COM10"))
         val long = "很长的标题".repeat(40)
         val safe = DocCodec.sanitizeFileName(long)
@@ -423,7 +424,7 @@ class CoreTest {
         val afterFirst = st.doc
         st.addLabel("标签A")
         assertEquals(afterFirst, st.doc)
-        assertEquals("标签已存在", st.toast)
+        assertEquals(L("标签已存在"), st.toast)
     }
 
     // ------------------------------------------------------------------ review-round tests
@@ -565,7 +566,7 @@ class CoreTest {
         assertEquals(target.title, st.sheet.root.findById(target.id)!!.title)
         // blank input falls back to the placeholder name
         st.renameTopic(target.id, "   ")
-        assertEquals("未命名", st.sheet.root.findById(target.id)!!.title)
+        assertEquals(L("未命名"), st.sheet.root.findById(target.id)!!.title)
         // unknown id is ignored
         st.renameTopic("missing", "x")
     }
@@ -736,7 +737,7 @@ class CoreTest {
         st.select(child.id)
         st.deleteSelected()
         assertEquals(before - child.countAll(), st.sheet.root.countAll())
-        assertEquals("撤销", st.toastActionLabel)
+        assertEquals(L("撤销"), st.toastActionLabel)
         st.toastAction?.invoke()
         assertEquals(before, st.sheet.root.countAll())
 
@@ -831,7 +832,7 @@ class CoreTest {
         st.selectedId = null
         st.requestFitSelected()
         assertEquals(0, st.fitSelectedToken)
-        assertTrue(st.toast?.contains("请先选择") == true)
+        assertEquals(L("请先选择一个主题，再适应选中分支"), st.toast)
         val child = st.sheet.root.children.first()
         st.select(child.id)
         st.requestFitSelected()
