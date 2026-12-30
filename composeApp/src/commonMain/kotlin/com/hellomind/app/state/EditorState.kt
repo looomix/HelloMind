@@ -441,7 +441,24 @@ class EditorState(
         lastCoalesceKey = null
         val sel = selectedId
         if (sel == null || sheet.root.findById(sel) == null) selectedId = sheet.root.id
+        else ensureSelectionVisible()
         dirty = savedDoc != doc
+    }
+
+    /** Keep the selected topic inside the visible tree when a branch collapse hides it. */
+    private fun ensureSelectionVisible() {
+        val sel = selectedId ?: return
+        val path = sheet.root.ancestorsOf(sel)
+        if (path.isEmpty()) {
+            selectedId = sheet.root.id
+            return
+        }
+        var visible = path.first()
+        for (node in path) {
+            visible = node
+            if (node.id != sel && node.collapsed) break
+        }
+        if (visible.id != sel) selectedId = visible.id
     }
 
     /** Commit any inline canvas edit before starting another operation. */
@@ -658,7 +675,12 @@ class EditorState(
         if (id == null) return
         val node = sheet.root.findById(id) ?: return
         if (node.children.isEmpty()) return
-        editTree { root -> root.updateById(id) { it.copy(collapsed = !it.collapsed) } }
+        val collapsing = !node.collapsed
+        editTree { root -> root.updateById(id) { it.copy(collapsed = collapsing) } }
+        if (collapsing) {
+            val sel = selectedId
+            if (sel != null && sel != id && node.findById(sel) != null) selectedId = id
+        }
     }
 
     fun moveSelected(delta: Int) {
@@ -702,29 +724,32 @@ class EditorState(
         }
     }
 
-    fun addLabel(text: String) {
-        val id = selectedId ?: return
+    fun addLabel(text: String): Boolean {
+        val id = selectedId ?: return false
         val lb = text.trim()
-        if (lb.isEmpty()) return
-        val cur = sheet.root.findById(id) ?: return
-        if (lb in cur.labels) { toast(L("标签已存在")); return }
-        addLabelTo(id, lb)
+        if (lb.isEmpty()) return false
+        val cur = sheet.root.findById(id) ?: return false
+        if (lb in cur.labels) { toast(L("标签已存在")); return false }
+        return addLabelTo(id, lb)
     }
 
-    private fun addLabelTo(id: String, label: String) {
+    private fun addLabelTo(id: String, label: String): Boolean {
         val lb = label.trim()
-        if (lb.isEmpty()) return
-        val cur = sheet.root.findById(id) ?: return
-        if (lb in cur.labels) return
+        if (lb.isEmpty()) return false
+        val cur = sheet.root.findById(id) ?: return false
+        if (lb in cur.labels) return false
         editTree { root ->
             root.updateById(id) { t ->
                 if (lb in t.labels) t else t.copy(labels = t.labels + lb)
             }
         }
+        return true
     }
 
     fun removeLabel(label: String) {
-        if (selectedId == null) return
+        val id = selectedId ?: return
+        val cur = sheet.root.findById(id) ?: return
+        if (label !in cur.labels) return
         val beforeDoc = doc
         updateSelected { t -> t.copy(labels = t.labels - label) }
         toast(L("已移除标签“{0}”", label), actionLabel = L("撤销")) { undoIfLatest(beforeDoc) }
@@ -741,7 +766,7 @@ class EditorState(
     }
 
     fun setTaskPriority(p: Int) {
-        updateSelected { t -> t.copy(task = (t.task ?: TaskInfo()).copy(priority = p)) }
+        updateSelected { t -> t.copy(task = (t.task ?: TaskInfo()).copy(priority = p.coerceIn(0, 3))) }
     }
 
     fun setFontSize(size: Int?) {
@@ -770,7 +795,8 @@ class EditorState(
     fun resetFontStyle() {
         updateSelected { t ->
             val st = t.style ?: return@updateSelected t
-            t.copy(style = st.copy(fontSize = null, bold = null))
+            val next = st.copy(fontSize = null, bold = null)
+            t.copy(style = next.takeIf { it != TopicStyle() })
         }
     }
 
@@ -831,6 +857,7 @@ class EditorState(
         if (newRoot == oldRoot) return
         lastCoalesceKey = null
         edit { s -> s.copy(root = newRoot) }
+        ensureSelectionVisible()
     }
 
     fun beginSearchJump(matches: List<String>, forward: Boolean = true) {

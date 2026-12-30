@@ -467,8 +467,7 @@ public sealed class InstallerEngine
         try
         {
             string normalized = languageId.Trim().ToLowerInvariant();
-            string[] allowed = { "zh-cn", "zh-tw", "en", "ko", "ja", "ru", "de", "fr", "es", "ar" };
-            if (!allowed.Contains(normalized))
+            if (!SetupLoc.Languages.Any(l => string.Equals(l.Id, normalized, StringComparison.OrdinalIgnoreCase)))
                 return;
             Directory.CreateDirectory(UserDataDir);
             string path = Path.Combine(UserDataDir, "prefs.json");
@@ -761,35 +760,51 @@ public sealed class InstallerEngine
 
         long doneBytes = 0;
         var failures = new List<string>();
-        var selfName = Path.GetFileName(selfPath);
         Report(0.04, 1, SetupLoc.T("移除文件"), SetupLoc.T("正在移除程序文件…"), force: true);
 
-        foreach (var file in allFiles)
+        bool shellCleaned = false;
+        void CleanupShellOnce()
         {
-            ct.ThrowIfCancellationRequested();
-            long len = 0;
-            try { len = new FileInfo(file).Length; } catch { /* 忽略 */ }
-
-            // 卸载程序自身（当前进程的可执行文件）保留到最后由 cmd 删除
-            if (SamePath(file, selfPath) ||
-                (string.Equals(Path.GetFileName(file), selfName, StringComparison.OrdinalIgnoreCase) && SamePath(file, selfPath)))
-            {
-                continue;
-            }
-
-            try
-            {
-                File.SetAttributes(file, FileAttributes.Normal);
-                File.Delete(file);
-            }
-            catch (Exception ex)
-            {
-                failures.Add($"{Path.GetFileName(file)}（{ex.Message}）");
-            }
-
-            doneBytes += len;
-            Report(0.04 + 0.80 * (doneBytes / (double)Math.Max(1, totalBytes)), 1, SetupLoc.T("移除文件"), SetupLoc.F("正在移除 {0}", Path.GetFileName(file)));
+            if (shellCleaned) return;
+            shellCleaned = true;
+            failures.AddRange(CleanupShellIntegration());
         }
+
+        try
+        {
+            foreach (var file in allFiles)
+            {
+                ct.ThrowIfCancellationRequested();
+                long len = 0;
+                try { len = new FileInfo(file).Length; } catch { /* 忽略 */ }
+
+                // 卸载程序自身（当前进程的可执行文件）保留到最后由 cmd 删除
+                if (SamePath(file, selfPath))
+                    continue;
+
+                try
+                {
+                    File.SetAttributes(file, FileAttributes.Normal);
+                    File.Delete(file);
+                }
+                catch (Exception ex)
+                {
+                    failures.Add($"{Path.GetFileName(file)}（{ex.Message}）");
+                }
+
+                doneBytes += len;
+                Report(0.04 + 0.80 * (doneBytes / (double)Math.Max(1, totalBytes)), 1, SetupLoc.T("移除文件"), SetupLoc.F("正在移除 {0}", Path.GetFileName(file)));
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // 主程序已删除后取消：立即清掉快捷方式、卸载登记与文件关联，避免留下悬空入口。
+            if (!File.Exists(Path.Combine(root, AppExeName)))
+                CleanupShellOnce();
+            throw;
+        }
+        if (!File.Exists(Path.Combine(root, AppExeName)))
+            CleanupShellOnce();
 
         // 删除空子目录（保留根目录与正在运行的卸载程序）
         try
@@ -818,6 +833,32 @@ public sealed class InstallerEngine
 
         ct.ThrowIfCancellationRequested();
         Report(0.88, 2, SetupLoc.T("清理登记"), SetupLoc.T("移除快捷方式与卸载登记…"), force: true);
+        CleanupShellOnce();
+
+        if (removeUserData)
+        {
+            ct.ThrowIfCancellationRequested();
+            Report(0.94, 2, SetupLoc.T("清理登记"), SetupLoc.T("移除设置与恢复记录…"), force: true);
+            if (!TryDeleteDirectory(UserDataDir))
+                failures.Add(SetupLoc.T("用户数据目录（部分文件可能正被占用）"));
+        }
+
+        // 为“完成”界面稍作停顿，避免进度条瞬间跳完；取消时立即返回
+        try { await Task.Delay(220, ct).ConfigureAwait(false); } catch (OperationCanceledException) { throw; }
+
+        Report(1.0, 3, SetupLoc.T("完成"), SetupLoc.T("程序文件已移除，关闭窗口后将清理安装目录"), force: true);
+
+        if (failures.Count > 0)
+            throw new IOException(SetupLoc.T("以下项目未能完全移除：") + "\n" + string.Join("\n", failures));
+    }
+
+    /// <summary>
+    /// 清理所有 Shell 集成：开始菜单/桌面快捷方式、控制面板卸载登记与文件关联。
+    /// 可重复调用；单项失败不会中断其余清理，返回失败说明列表。
+    /// </summary>
+    public static List<string> CleanupShellIntegration()
+    {
+        var failures = new List<string>();
         ShortcutHelper.TryDeleteShortcut(ShortcutHelper.StartMenuShortcutPath);
         ShortcutHelper.TryDeleteShortcut(ShortcutHelper.DesktopShortcutPath);
         try
@@ -836,22 +877,7 @@ public sealed class InstallerEngine
         {
             failures.Add(SetupLoc.F("文件关联（{0}）", ex.Message));
         }
-
-        if (removeUserData)
-        {
-            ct.ThrowIfCancellationRequested();
-            Report(0.94, 2, SetupLoc.T("清理登记"), SetupLoc.T("移除设置与恢复记录…"), force: true);
-            if (!TryDeleteDirectory(UserDataDir))
-                failures.Add(SetupLoc.T("用户数据目录（部分文件可能正被占用）"));
-        }
-
-        // 为“完成”界面稍作停顿，避免进度条瞬间跳完；取消时立即返回
-        try { await Task.Delay(220, ct).ConfigureAwait(false); } catch (OperationCanceledException) { throw; }
-
-        Report(1.0, 3, SetupLoc.T("完成"), SetupLoc.T("程序文件已移除，关闭窗口后将清理安装目录"), force: true);
-
-        if (failures.Count > 0)
-            throw new IOException(SetupLoc.T("以下项目未能完全移除：") + "\n" + string.Join("\n", failures));
+        return failures;
     }
 
     public static void WriteUninstallRegistration(string root, string exePath, string uninstallExePath, long totalBytes)

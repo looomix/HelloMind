@@ -45,14 +45,28 @@ object I18n {
     }
 
     fun format(key: String, vararg args: Any?): String {
-        var out = t(key)
-        if (args.isNotEmpty()) {
-            args.forEachIndexed { i, arg ->
-                val value = arg?.toString() ?: ""
-                out = out.replace("{" + i + "}", value)
+        val template = t(key)
+        if (args.isEmpty()) return template
+        val values = args.map { it?.toString() ?: "" }
+        val sb = StringBuilder(template.length + 16)
+        var i = 0
+        while (i < template.length) {
+            val c = template[i]
+            if (c == '{') {
+                val close = template.indexOf('}', i + 1)
+                if (close > i + 1) {
+                    val index = template.substring(i + 1, close).toIntOrNull()
+                    if (index != null && index in values.indices) {
+                        sb.append(values[index])
+                        i = close + 1
+                        continue
+                    }
+                }
             }
+            sb.append(c)
+            i++
         }
-        return out
+        return sb.toString()
     }
 }
 

@@ -11,6 +11,7 @@ import com.hellomind.app.model.StructureType
 import com.hellomind.app.model.TaskInfo
 import com.hellomind.app.model.Topic
 import com.hellomind.app.model.TopicStyle
+import com.hellomind.app.model.pruneDanglingRelations
 import com.hellomind.app.platform.ZipCodec
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -128,7 +129,7 @@ object XmindCodec {
         val metadata = buildJsonObject {
             putJsonObject("creator") {
                 put("name", "HelloMind")
-                put("version", "0.1.0")
+                put("version", "0.1.5")
             }
             put("activeSheetId", doc.sheets.firstOrNull()?.id ?: "")
         }.toString()
@@ -175,7 +176,7 @@ object XmindCodec {
                 st.fill?.let { put("svg:fill", it) }
                 st.textColor?.let { put("fo:color", it) }
                 st.fontSize?.let { put("fo:font-size", "${it}pt") }
-                if (st.bold == true) put("fo:font-weight", "bold")
+                st.bold?.let { put("fo:font-weight", if (it) "bold" else "normal") }
             }
             if (props.isNotEmpty()) {
                 putJsonObject("style") {
@@ -247,7 +248,7 @@ object XmindCodec {
                 root = root,
                 structure = structure,
                 relationships = rels
-            )
+            ).pruneDanglingRelations()
         }
         if (sheets.isEmpty()) throw IllegalArgumentException(L("该 .xmind 文件中没有可导入的画布"))
         return MindMapDoc(sheets = sheets)
@@ -292,7 +293,7 @@ object XmindCodec {
         val fill = props.str("svg:fill")
         val color = props.str("fo:color")
         val weight = props.str("fo:font-weight")
-        val size = props.str("fo:font-size")?.removeSuffix("pt")?.toFloatOrNull()?.toInt()
+        val size = props.str("fo:font-size")?.removeSuffix("pt")?.toFloatOrNull()?.toInt()?.coerceIn(8, 200)
         if (fill == null && color == null && weight == null && size == null) return null
         return TopicStyle(fill = fill, textColor = color, fontSize = size, bold = if (weight != null) weight.contains("bold") else null)
     }

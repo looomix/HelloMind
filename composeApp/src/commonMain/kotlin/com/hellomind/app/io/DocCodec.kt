@@ -4,22 +4,14 @@ import com.hellomind.app.i18n.L
 
 import com.hellomind.app.model.MindMapDoc
 import com.hellomind.app.platform.ZipCodec
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-@Serializable
-data class HmMeta(
-    val app: String = "HelloMind",
-    val format: Int = 1,
-    val generator: String = "HelloMind"
-)
-
 object DocCodec {
     const val EXTENSION = "hmm"
-    const val DOC_ENTRY = "document.json"
-    const val META_ENTRY = "meta.json"
+    private const val DOC_ENTRY = "document.json"
+    private const val META_ENTRY = "meta.json"
 
     val json: Json = Json {
         ignoreUnknownKeys = true
@@ -28,18 +20,18 @@ object DocCodec {
         classDiscriminator = "type"
     }
 
-    val prettyJson: Json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-        prettyPrint = true
-    }
-
     fun encodeToString(doc: MindMapDoc): String = json.encodeToString(MindMapDoc.serializer(), doc)
 
-    fun decodeFromString(text: String): MindMapDoc = try {
-        json.decodeFromString(MindMapDoc.serializer(), text)
-    } catch (t: Throwable) {
-        throw IllegalArgumentException(L("文件内容不是有效的 HelloMind 文档（格式错误或已损坏）"), t)
+    fun decodeFromString(text: String): MindMapDoc {
+        val doc = try {
+            json.decodeFromString(MindMapDoc.serializer(), text)
+        } catch (t: Throwable) {
+            throw IllegalArgumentException(L("文件内容不是有效的 HelloMind 文档（格式错误或已损坏）"), t)
+        }
+        if (doc.sheets.isEmpty()) {
+            throw IllegalArgumentException(L("文件内容不是有效的 HelloMind 文档（格式错误或已损坏）"))
+        }
+        return doc
     }
 
     /** Serialize to the `.hmm` zip container. */
@@ -99,7 +91,7 @@ object DocCodec {
                 val text = bytes.decodeToString()
                 val trimmed = text.trim()
                 when {
-                    trimmed.startsWith("[") -> XmindCodec.importContentArray(trimmed)
+                    trimmed.startsWith("[") -> XmindCodec.importContentArrayChecked(trimmed)
                     else -> decodeFromString(text)
                 }
             }

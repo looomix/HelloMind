@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import org.jetbrains.skia.Image
 import com.hellomind.app.io.DocCodec
+import com.hellomind.app.i18n.I18n
 import com.hellomind.app.i18n.L
 import com.hellomind.app.io.Exporters
 import com.hellomind.app.io.TextCodec
@@ -32,6 +33,8 @@ import com.hellomind.app.model.countAll
 import com.hellomind.app.model.countVisible
 import com.hellomind.app.model.findById
 import com.hellomind.app.model.flattenVisible
+import com.hellomind.app.model.parseHexColor
+import com.hellomind.app.model.pruneDanglingRelations
 import com.hellomind.app.model.topic
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -854,5 +857,138 @@ class CoreTest {
         assertEquals(null, bad?.chromeTheme)
         assertEquals(1, bad?.recentFiles?.size)
         assertEquals("C:\\b.hmm", bad?.recentFiles?.first()?.path)
+    }
+
+    @Test
+    fun parseHexColorRejectsMalformedInput() {
+        assertEquals(0xFFAABBCCL, parseHexColor("#AABBCC"))
+        assertEquals(0xFFAABBCCL, parseHexColor("aabbcc"))
+        assertEquals(0x80AABBCCL, parseHexColor("#80AABBCC"))
+        assertEquals(null, parseHexColor("#GGGGGG"))
+        assertEquals(null, parseHexColor("#12345"))
+        assertEquals(null, parseHexColor("123456789"))
+        assertEquals(null, parseHexColor(""))
+    }
+
+    @Test
+    fun formatSubstitutesInSinglePass() {
+        assertEquals("{1}-x", I18n.format("{0}-{1}", "{1}", "x"))
+        assertEquals("值 a{1}b", I18n.format("值 {0}", "a{1}b", "c"))
+        assertEquals("原样 {x}", I18n.format("原样 {x}", "a"))
+    }
+
+    @Test
+    fun emptySheetsAreRejected() {
+        assertFailsWith<IllegalArgumentException> { DocCodec.decodeFromString("""{"sheets":[]}""") }
+    }
+
+    @Test
+    fun pruneDanglingRelationsDropsMissingTargetsAndReturnsSameWhenClean() {
+        val root = topic(
+            title = "根",
+            children = listOf(topic(id = "ta", title = "A"), topic(id = "tb", title = "B"))
+        )
+        val sheet = Sheet(
+            id = "s1", title = "测试", root = root,
+            relationships = listOf(
+                Relationship("r1", "ta", "missing", "坏"),
+                Relationship("r2", "ta", "tb", "好")
+            ),
+            summaries = listOf(
+                Summary("s1", listOf("ta", "missing")),
+                Summary("s2", listOf("missing"))
+            ),
+            boundaries = listOf(
+                Boundary("b1", listOf("tb", "missing")),
+                Boundary("b2", listOf("missing"))
+            )
+        )
+        val pruned = sheet.pruneDanglingRelations()
+        assertEquals(listOf("r2"), pruned.relationships.map { it.id })
+        assertEquals(listOf("s1"), pruned.summaries.map { it.id })
+        assertEquals(listOf("ta"), pruned.summaries.first().topics)
+        assertEquals(listOf("b1"), pruned.boundaries.map { it.id })
+        assertEquals(listOf("tb"), pruned.boundaries.first().topics)
+
+        val clean = sheet.copy(relationships = listOf(Relationship("r", "ta", "tb")), summaries = emptyList(), boundaries = emptyList())
+        assertTrue(clean.pruneDanglingRelations() === clean)
+    }
+
+    @Test
+    fun collapsingHidesSelectionMovesItToCollapsedParent() {
+        val st = EditorState(persistEnabled = false)
+        st.openDoc("plan.hmm", MindMapDoc(sheets = listOf(sampleSheet())))
+        val branch = st.sheet.root.children.first()
+        val leaf = branch.children.first()
+        st.select(leaf.id)
+        st.toggleCollapse(branch.id)
+        assertTrue(st.sheet.root.findById(branch.id)!!.collapsed)
+        assertEquals(branch.id, st.selectedId)
+        st.toggleCollapse(branch.id)
+        assertFalse(st.sheet.root.findById(branch.id)!!.collapsed)
+        assertEquals(branch.id, st.selectedId)
+    }
+
+    @Test
+    fun addLabelRejectsDuplicatesAndBlankWithoutSideEffects() {
+        val st = EditorState(persistEnabled = false)
+        st.openDoc("plan.hmm", MindMapDoc(sheets = listOf(sampleSheet())))
+        val branch = st.sheet.root.children.first()
+        st.select(branch.id)
+        assertTrue(st.addLabel("新标签"))
+        assertFalse(st.addLabel("新标签"))
+        assertFalse(st.addLabel("   "))
+        assertEquals(listOf("重点", "新标签"), st.sheet.root.findById(branch.id)!!.labels)
+        st.select(null)
+        assertFalse(st.addLabel("无选中"))
+    }
+
+    @Test
+    fun xmindWritesNormalWeightAndCurrentVersion() {
+        val base = sampleSheet()
+        val doc = MindMapDoc(sheets = listOf(base.copy(root = base.root.copy(style = TopicStyle(bold = false)))))
+        val bytes = XmindCodec.export(doc)
+        val meta = com.hellomind.app.platform.ZipCodec.unzip(bytes)["metadata.json"]!!.decodeToString()
+        assertTrue(meta.contains("\"version\":\"0.1.5\""), meta)
+        val back = XmindCodec.importChecked(bytes)
+        assertEquals(false, back.sheets.first().root.style?.bold)
+    }
+
+    @Test
+    fun freemindPreservesNotesEntitiesAndEmoji() {
+        val sheet = Sheet(
+            id = "s1", title = "T",
+            root = topic(title = "根 😀", note = "第一行\n第二行 & <x>")
+        )
+        val back = TextCodec.importFreeMind(TextCodec.exportFreeMind(sheet))
+        assertEquals("根 😀", back.root.title)
+        assertEquals("第一行\n第二行 & <x>", back.root.note)
+
+        val parsed = TextCodec.importFreeMind(
+            """<map version="1.0.1"><node TEXT="根 &#128512; &amp; &lt;x&gt;" ID="ID_1" _note="第一行&#10;第二行 &amp; 😀"/></map>"""
+        )
+        assertEquals("根 😀 & <x>", parsed.root.title)
+        assertEquals("第一行\n第二行 & 😀", parsed.root.note)
+    }
+
+    @Test
+    fun fishboneBoundsContainNodesAndDecor() {
+        val sheet = Sheet(
+            id = "s1", title = "鱼骨",
+            root = topic(title = "中心", children = listOf(topic(title = "原因一"), topic(title = "原因二"), topic(title = "原因三"))),
+            structure = StructureType.FISHBONE
+        )
+        val layout = MapLayoutEngine.layout(sheet)
+        val b = layout.bounds
+        assertTrue(layout.nodes.isNotEmpty())
+        for (n in layout.nodes) {
+            assertTrue(b.x <= n.x && b.right >= n.x + n.w, "node out of bounds: $n in $b")
+            assertTrue(b.y <= n.y && b.bottom >= n.y + n.h, "node out of bounds: $n in $b")
+        }
+        assertTrue(layout.decor.isNotEmpty())
+        for (d in layout.decor) {
+            assertTrue(b.x <= minOf(d.x1, d.x2) + 0.01f && b.right >= maxOf(d.x1, d.x2) - 0.01f, "decor X out of bounds: $d in $b")
+            assertTrue(b.y <= minOf(d.y1, d.y2) + 0.01f && b.bottom >= maxOf(d.y1, d.y2) - 0.01f, "decor Y out of bounds: $d in $b")
+        }
     }
 }

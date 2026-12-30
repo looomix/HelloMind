@@ -119,7 +119,7 @@ fun App(launchMode: String? = null, externalController: AppController? = null) {
                         onOpen = { controller.open() },
                         onSave = { controller.doSave() },
                         onImport = { controller.open() },
-                        onRename = { controller.showRename = true },
+                        onRename = { state.commitEdit(); controller.showRename = true },
                         onExport = { kind -> controller.export(kind) }
                     )
                 }
@@ -173,7 +173,8 @@ fun App(launchMode: String? = null, externalController: AppController? = null) {
             ) {
                 when {
                     controller.showUnsaved -> controller.cancelUnsaved()
-                    controller.pendingRecovery != null -> controller.discardRecovery()
+                    // Recovery must be decided by its two explicit buttons, never by system Back.
+                    controller.pendingRecovery != null -> Unit
                     showRename -> controller.showRename = false
                     state.showLanguage -> state.showLanguage = false
                     state.showShortcuts -> state.showShortcuts = false

@@ -13,6 +13,8 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -66,6 +68,8 @@ import com.hellomind.app.state.EditorState
 
 private fun Topic.hasExpandedBranch(): Boolean =
     (!collapsed && children.isNotEmpty()) || children.any { it.hasExpandedBranch() }
+
+private val URL_SCHEME = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:")
 
 /** Compact but visibly bordered header button; touch builds use a larger minimum hit target. */
 @Composable
@@ -399,6 +403,8 @@ fun InspectorPanel(
     LaunchedEffect(state.selectedId) {
         if (state.inputFocusCount == 0) runCatching { scroll.animateScrollTo(0) }
     }
+    // Leaving the panel ends any open text coalescing session so a later edit starts a fresh undo step.
+    DisposableEffect(Unit) { onDispose { state.breakCoalesce() } }
 
     Column(
         modifier.fillMaxHeight()
@@ -550,7 +556,7 @@ fun InspectorPanel(
                     enabled = sel.hyperlink.isNotBlank(),
                     onClick = {
                         val raw = sel.hyperlink.trim()
-                        val url = if (raw.contains("://")) raw else "https://$raw"
+                        val url = if (URL_SCHEME.containsMatchIn(raw)) raw else "https://$raw"
                         if (!openUrl(url)) state.toast(L("无法打开链接，请检查地址或系统浏览器"))
                     }
                 )
@@ -700,7 +706,7 @@ fun InspectorPanel(
                             )
                             HSpace(7.dp)
                             Text(
-                                t.name, fontSize = 12.sp, maxLines = 1,
+                                L(t.name), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
                             )
@@ -715,6 +721,7 @@ fun InspectorPanel(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SwatchRow(
     colors: List<Long>,
@@ -722,7 +729,10 @@ private fun SwatchRow(
     onPick: (Long?) -> Unit,
     allowDefault: Boolean = false
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
         colors.forEach { c ->
             val active = current != null && (current and 0xFFFFFFL) == (c and 0xFFFFFFL)
             // 36dp touch target around a 24dp visual swatch.
@@ -766,19 +776,13 @@ private fun LabelAdder(state: EditorState) {
             onValueChange = { draft = it },
             placeholder = L("输入标签后回车"),
             onEnter = {
-                if (draft.isNotBlank()) {
-                    state.addLabel(draft)
-                    draft = ""
-                }
+                if (draft.isNotBlank() && state.addLabel(draft)) draft = ""
             },
             modifier = Modifier.weight(1f)
         )
         HSpace(6.dp)
         ToolButton(L("添加"), onClick = {
-            if (draft.isNotBlank()) {
-                state.addLabel(draft)
-                draft = ""
-            }
+            if (draft.isNotBlank() && state.addLabel(draft)) draft = ""
         })
     }
 }

@@ -25,7 +25,10 @@ import com.hellomind.app.render.DrawOptions
 import com.hellomind.app.render.Renderer
 import com.hellomind.app.render.drawMindMap
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.sin
 
 object Exporters {
 
@@ -158,8 +161,16 @@ object Exporters {
             val c1x = l.x1 + dx * 0.25f; val c1y = l.y1 + dy * 0.25f - 40f
             val c2x = l.x1 + dx * 0.75f; val c2y = l.y1 + dy * 0.75f - 40f
             sb.append("<path d=\"M${fmt(l.x1)} ${fmt(l.y1)} C${fmt(c1x)} ${fmt(c1y)} ${fmt(c2x)} ${fmt(c2y)} ${fmt(l.x2)} ${fmt(l.y2)}\" fill=\"none\" stroke=\"$color\" stroke-opacity=\"0.75\" stroke-width=\"2.2\" stroke-dasharray=\"9 7\"/>\n")
+            val ang = atan2((l.y2 - c2y).toDouble(), (l.x2 - c2x).toDouble())
+            val a1 = ang + 2.6
+            val a2 = ang - 2.6
+            val ah = 11f
+            sb.append("<line x1=\"${fmt(l.x2)}\" y1=\"${fmt(l.y2)}\" x2=\"${fmt(l.x2 + (ah * cos(a1)).toFloat())}\" y2=\"${fmt(l.y2 + (ah * sin(a1)).toFloat())}\" stroke=\"$color\" stroke-width=\"2.2\" stroke-linecap=\"round\"/>\n")
+            sb.append("<line x1=\"${fmt(l.x2)}\" y1=\"${fmt(l.y2)}\" x2=\"${fmt(l.x2 + (ah * cos(a2)).toFloat())}\" y2=\"${fmt(l.y2 + (ah * sin(a2)).toFloat())}\" stroke=\"$color\" stroke-width=\"2.2\" stroke-linecap=\"round\"/>\n")
             if (l.label.isNotBlank()) {
                 val mx = l.x1 + dx / 2f; val my = l.y1 + dy / 2f - 40f
+                val labelW = textWidthOf(l.label, 12f, true) + 16f
+                sb.append("<rect x=\"${fmt(mx - labelW / 2f)}\" y=\"${fmt(my - 11f)}\" width=\"${fmt(labelW)}\" height=\"22\" rx=\"11\" fill=\"${hex(theme.chrome)}\" stroke=\"$color\" stroke-opacity=\"0.5\" stroke-width=\"1.2\"/>\n")
                 sb.append("<text x=\"${fmt(mx)}\" y=\"${fmt(my + 4)}\" text-anchor=\"middle\" font-size=\"12\" font-weight=\"600\" fill=\"$color\" $font>${esc(l.label)}</text>\n")
             }
         }
@@ -288,6 +299,17 @@ object Exporters {
                 if (lx > n.x + n.w - 30f) break
             }
             ty += labelsH
+        }
+        if (n.hasNote) {
+            val c = hex(theme.branchColor(if (n.branch < 0) 0 else n.branch))
+            sb.append("<circle cx=\"${fmt(n.x + n.w - 7f)}\" cy=\"${fmt(n.y + 7f)}\" r=\"3.2\" fill=\"$c\" fill-opacity=\"0.8\"/>\n")
+        }
+        if (n.collapsed && n.hiddenChildren > 0) {
+            val c = hex(theme.branchColor(if (n.branch < 0) 0 else n.branch))
+            val cx = n.x + n.w + 2f
+            val cy = n.y + n.h / 2f
+            sb.append("<circle cx=\"${fmt(cx)}\" cy=\"${fmt(cy)}\" r=\"11\" fill=\"$c\"/>\n")
+            sb.append("<text x=\"${fmt(cx)}\" y=\"${fmt(cy + 3.5f)}\" text-anchor=\"middle\" font-size=\"10\" font-weight=\"700\" fill=\"#FFFFFF\" $font>+${n.hiddenChildren}</text>\n")
         }
         n.task?.let { t ->
             val c = hex(theme.branchColor(if (n.branch < 0) 0 else n.branch))

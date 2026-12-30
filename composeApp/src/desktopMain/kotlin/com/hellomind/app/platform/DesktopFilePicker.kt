@@ -308,11 +308,11 @@ private fun DesktopFilePickerDialog(gate: DesktopFileGate, request: PickerReques
                 return
             }
             val typed = fileName.trim()
+            // A freshly typed name wins over the previously clicked item; otherwise fall back to the selection.
             val candidate = when {
+                typed.isNotEmpty() -> if (File(typed).isAbsolute) File(typed) else File(currentDir, typed)
                 selectedFile != null && selectedFile.isFile -> selectedFile
-                typed.isEmpty() -> null
-                File(typed).isAbsolute -> File(typed)
-                else -> File(currentDir, typed)
+                else -> null
             }
             if (candidate != null && candidate.isFile) {
                 gate.complete(candidate)
@@ -596,7 +596,7 @@ private fun DesktopFilePickerDialog(gate: DesktopFileGate, request: PickerReques
                 HSpace(8.dp)
                 SoftTextField(
                     value = fileName,
-                    onValueChange = { fileName = it },
+                    onValueChange = { fileName = it; overwriteFor = null },
                     placeholder = if (request.mode == PickerMode.SAVE) L("输入文件名") else L("选择或输入文件名"),
                     onEnter = { confirmNow() },
                     onEscape = { gate.cancel() },

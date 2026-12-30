@@ -26,7 +26,10 @@ object TextCodec {
             sb.append(prefix).append(title).append('\n')
             if (t.note.isNotBlank()) {
                 val np = "  ".repeat(max(0, depth - 2))
-                t.note.lines().forEach { l -> sb.append(np).append("> ").append(l).append('\n') }
+                // Drop trailing blank lines so repeated Markdown export/import cycles stay stable.
+                t.note.trimEnd('\n', '\r').lines().forEach { l ->
+                    sb.append(np).append("> ").append(l).append('\n')
+                }
             }
             t.children.forEach { line(it, depth + 1) }
         }
@@ -150,7 +153,9 @@ object TextCodec {
         val sb = StringBuilder()
         sb.append("<map version=\"1.0.1\">\n")
         fun node(t: Topic, indent: String, pos: String?) {
-            sb.append(indent).append("<node TEXT=\"").append(xmlEscape(t.title)).append("\" ID=\"ID_").append(t.id).append("\"")
+            sb.append(indent).append("<node TEXT=\"").append(xmlEscape(t.title))
+                .append("\" ID=\"ID_").append(xmlEscape(t.id)).append("\"")
+            if (t.note.isNotBlank()) sb.append(" _note=\"").append(xmlEscape(t.note)).append("\"")
             if (pos != null) sb.append(" POSITION=\"").append(pos).append("\"")
             if (t.children.isEmpty()) {
                 sb.append("/>\n")
@@ -302,13 +307,26 @@ private fun parseAttrs(s: String): Map<String, String> {
                 c == '>' -> append("&gt;")
                 c == '"' -> append("&quot;")
                 c == '\'' -> append("&apos;")
+                // Preserve line breaks/tabs inside XML attributes (literal ones are normalized to spaces).
+                c == '\n' -> append("&#10;")
+                c == '\r' -> append("&#13;")
+                c == '\t' -> append("&#9;")
                 else -> append(c)
             }
         }
     }
 
+    private fun codePointString(cp: Int): String? {
+        if (cp < 0 || cp > 0x10FFFF) return null
+        if (cp in 0xD800..0xDFFF) return null
+        if (cp < 0x20 && cp != 0x09 && cp != 0x0A && cp != 0x0D) return null
+        if (cp <= 0xFFFF) return cp.toChar().toString()
+        val v = cp - 0x10000
+        return charArrayOf((0xD800 + (v shr 10)).toChar(), (0xDC00 + (v and 0x3FF)).toChar()).concatToString()
+    }
+
     private fun xmlUnescape(s: String): String {
-        val sb = StringBuilder()
+        val sb = StringBuilder(s.length)
         var i = 0
         while (i < s.length) {
             val c = s[i]
@@ -322,8 +340,8 @@ private fun parseAttrs(s: String): Map<String, String> {
                         ent == "gt" -> ">"
                         ent == "quot" -> "\""
                         ent == "apos" -> "'"
-                        ent.startsWith("#x") || ent.startsWith("#X") -> ent.drop(2).toIntOrNull(16)?.let { Char(it) }?.toString()
-                        ent.startsWith("#") -> ent.drop(1).toIntOrNull()?.let { Char(it) }?.toString()
+                        ent.startsWith("#x") || ent.startsWith("#X") -> ent.drop(2).toIntOrNull(16)?.let(::codePointString)
+                        ent.startsWith("#") -> ent.drop(1).toIntOrNull()?.let(::codePointString)
                         else -> null
                     }
                     if (rep != null) { sb.append(rep); i = semi + 1; continue }

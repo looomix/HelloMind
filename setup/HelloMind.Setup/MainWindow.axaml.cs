@@ -697,6 +697,8 @@ public partial class MainWindow : Window
             if (!SafeFileExists(Path.Combine(_uninstallDir, "HelloMind.exe")))
             {
                 _pendingCleanupDir = _uninstallDir;
+                InstallerEngine.CleanupShellIntegration();
+                PrimaryButton.IsVisible = false;
                 PrimaryButton.IsEnabled = false;
                 DestHint.Text = SetupLoc.T("部分程序文件已移除；关闭窗口后将清理剩余安装目录。");
                 DetailText.Text = SetupLoc.T("已取消卸载（部分文件已移除）。");
@@ -714,9 +716,11 @@ public partial class MainWindow : Window
             DetailText.Foreground = ErrorBrush;
             DetailText.Text = ex.Message;
             ToolTip.SetTip(DetailText, ex.Message);
-            if (!SafeFileExists(Path.Combine(_uninstallDir, "HelloMind.exe")))
+            bool appGone = !SafeFileExists(Path.Combine(_uninstallDir, "HelloMind.exe"));
+            if (appGone)
             {
                 _pendingCleanupDir = _uninstallDir;
+                InstallerEngine.CleanupShellIntegration();
                 DestHint.Text = SetupLoc.T("程序文件已大部分移除，关闭窗口后将清理剩余安装目录。");
             }
             else
@@ -724,6 +728,12 @@ public partial class MainWindow : Window
                 DestHint.Text = SetupLoc.T("部分项目未能移除，请先关闭 HelloMind 后重试。");
             }
             ApplyErrorUi(SetupLoc.T("重试卸载"));
+            if (appGone)
+            {
+                // 主程序已不在，重试卸载没有意义，仅保留“关闭”。
+                PrimaryButton.IsVisible = false;
+                PrimaryButton.IsEnabled = false;
+            }
         }
         finally
         {

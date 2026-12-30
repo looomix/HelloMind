@@ -408,6 +408,8 @@ fun MindMapCanvas(
             .pointerInput(Unit) {
                 // Left/middle drag pans; touchpad/touch screens also report pinch zoom here.
                 detectTransformGestures { centroid, pan, zoom, _ ->
+                    // Right-button box selection owns the pointer stream; never pan/zoom at the same time.
+                    if (boxStart != null) return@detectTransformGestures
                     if (zoom != 1f || pan != Offset.Zero) recordViewport(force = false)
                     val old = vp.scale
                     val ns = (old * zoom).coerceIn(MIN_ZOOM, MAX_ZOOM)
@@ -750,7 +752,7 @@ private fun CanvasMinimap(
         Canvas(
             Modifier
                 .fillMaxSize()
-                .pointerInput(bounds) {
+                .pointerInput(bounds, canvasSize) {
                     awaitPointerEventScope {
                         while (true) {
                             val e = awaitPointerEvent()

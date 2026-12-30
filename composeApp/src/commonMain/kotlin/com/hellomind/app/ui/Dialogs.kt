@@ -502,7 +502,7 @@ fun RecoveryDialog(controller: AppController) {
 private data class ShortcutEntry(val keys: String, val desc: String)
 private data class ShortcutGroup(val title: String, val entries: List<ShortcutEntry>)
 
-private val SHORTCUT_GROUPS = listOf(
+private fun shortcutGroups(): List<ShortcutGroup> = listOf(
     ShortcutGroup(
         L("编辑"),
         listOf(
@@ -588,7 +588,7 @@ fun ShortcutsDialog(state: com.hellomind.app.state.EditorState) {
             }
             VSpace(14.dp)
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                SHORTCUT_GROUPS.forEach { group ->
+                shortcutGroups().forEach { group ->
                     SectionLabel(group.title)
                     group.entries.chunked(2).forEach { pair ->
                         Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

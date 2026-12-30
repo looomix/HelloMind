@@ -6,6 +6,7 @@ import com.hellomind.app.model.TaskInfo
 import com.hellomind.app.model.Topic
 import com.hellomind.app.model.TopicStyle
 import com.hellomind.app.model.countAll
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
@@ -37,7 +38,6 @@ data class MapNode(
     val h: Float,
     val depth: Int,
     val branch: Int,
-    val parentId: String?,
     val fontSize: Float,
     val bold: Boolean,
     val collapsed: Boolean,
@@ -45,7 +45,6 @@ data class MapNode(
     val markers: List<String>,
     val labels: List<String>,
     val hasNote: Boolean,
-    val link: String,
     val task: TaskInfo?,
     val style: TopicStyle?,
     val hasChildren: Boolean
@@ -107,8 +106,7 @@ data class NodeSize(
     val lines: List<String>,
     val fs: Float,
     val bold: Boolean,
-    val lineH: Float,
-    val textW: Float
+    val lineH: Float
 )
 
 fun lineHeightOf(fs: Float): Float = fs * 1.34f
@@ -228,7 +226,7 @@ object Metrics {
             h += 22f
         }
         if (topic.task != null) h += 14f
-        return NodeSize(w, h, lines, fs, bold, lineH, textW)
+        return NodeSize(w, h, lines, fs, bold, lineH)
     }
 }
 
@@ -236,7 +234,7 @@ object Metrics {
 // Layout tree node
 // ---------------------------------------------------------------------------
 
-private class LNode(val topic: Topic, val depth: Int, val branch: Int, val parentId: String?) {
+private class LNode(val topic: Topic, val depth: Int, val branch: Int) {
     val size: NodeSize = Metrics.measure(topic, depth)
     val children = mutableListOf<LNode>()
     var hidden = 0
@@ -249,10 +247,10 @@ private class LNode(val topic: Topic, val depth: Int, val branch: Int, val paren
 
     fun box(): MapNode = MapNode(
         id = topic.id, title = topic.title, lines = size.lines,
-        x = x, y = y, w = dw, h = dh, depth = depth, branch = branch, parentId = parentId,
+        x = x, y = y, w = dw, h = dh, depth = depth, branch = branch,
         fontSize = size.fs, bold = size.bold, collapsed = topic.collapsed, hiddenChildren = hidden,
         markers = topic.markers, labels = topic.labels, hasNote = topic.note.isNotBlank(),
-        link = topic.hyperlink, task = topic.task, style = topic.style, hasChildren = topic.children.isNotEmpty()
+        task = topic.task, style = topic.style, hasChildren = topic.children.isNotEmpty()
     )
 
     fun descendantsFlat(): List<LNode> {
@@ -263,11 +261,11 @@ private class LNode(val topic: Topic, val depth: Int, val branch: Int, val paren
     }
 }
 
-private fun buildTree(t: Topic, depth: Int, branch: Int, parentId: String?): LNode {
-    val ln = LNode(t, depth, branch, parentId)
+private fun buildTree(t: Topic, depth: Int, branch: Int): LNode {
+    val ln = LNode(t, depth, branch)
     if (!t.collapsed) {
         t.children.forEachIndexed { i, c ->
-            ln.children += buildTree(c, depth + 1, if (depth == 0) i else branch, t.id)
+            ln.children += buildTree(c, depth + 1, if (depth == 0) i else branch)
         }
     } else {
         ln.hidden = t.children.sumOf { it.countAll() }
@@ -295,7 +293,7 @@ private class LayoutAcc {
 object MapLayoutEngine {
 
     fun layout(sheet: Sheet): MapLayout {
-        val root = buildTree(sheet.root, 0, -1, null)
+        val root = buildTree(sheet.root, 0, -1)
         val acc = LayoutAcc()
         val s = sheet.structure
         when (s) {
@@ -339,6 +337,11 @@ object MapLayoutEngine {
         fun include(r: RectF) { bounds = bounds?.union(r) ?: r }
         acc.nodes.forEach { include(RectF(it.x, it.y, it.w, it.h)) }
         frames.forEach { include(RectF(it.x, it.y, it.w, it.h)) }
+        // Decorative spines/axes can extend past the outermost node (e.g. a root-only fishbone
+        // or timeline), so include them in the world bounds used by viewport fit and bitmap export.
+        acc.decor.forEach {
+            include(RectF(min(it.x1, it.x2), min(it.y1, it.y2), abs(it.x2 - it.x1), abs(it.y2 - it.y1)))
+        }
         val bnd = (bounds ?: RectF(0f, 0f, 200f, 100f)).inflate(Metrics.PAD_X)
         return MapLayout(acc.nodes, acc.edges, frames, links, acc.decor, bnd, structure)
     }

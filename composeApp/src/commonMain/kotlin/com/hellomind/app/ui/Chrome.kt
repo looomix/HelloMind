@@ -286,10 +286,6 @@ fun HSpace(w: Dp) { Spacer(Modifier.width(w)) }
 @Composable
 fun VSpace(h: Dp) { Spacer(Modifier.height(h)) }
 
-@Composable
-fun DividerSoft(modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().padding(vertical = 6.dp).height(1.dp).background(MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)))
-}
 
 private class TipPositionProvider : PopupPositionProvider {
     override fun calculatePosition(

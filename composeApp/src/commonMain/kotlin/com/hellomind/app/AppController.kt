@@ -315,7 +315,7 @@ class AppController(
             if (e.key == Key.Escape) { state.showShortcuts = false; return true }
             return false
         }
-        if (showUnsaved || showRename || pendingRecovery != null) return false
+        if (showUnsaved || showRename || pendingRecovery != null || state.showLanguage) return false
         if (state.showTemplates || state.showAbout) return false
         val ctrl = e.isCtrlPressed
         val shift = e.isShiftPressed

@@ -5,18 +5,17 @@ import kotlinx.serialization.Serializable
 import kotlin.random.Random
 
 @Serializable
-enum class StructureType(val labelKey: String, val descKey: String) {
-    MINDMAP("思维导图", "向右左均衡发散"),
-    LOGIC_RIGHT("逻辑图", "自左向右单向展开"),
-    LOGIC_LEFT("逻辑图·左", "自右向左单向展开"),
-    ORG_CHART("组织结构图", "自顶向下分层"),
-    TREE_TABLE("树型表格", "按层级分列的表格"),
-    TIMELINE("时间轴", "沿横轴交替排布"),
-    FISHBONE("鱼骨图", "因果分析骨架"),
-    BRACKET("括号图", "整体与局部的包含关系");
+enum class StructureType(val labelKey: String) {
+    MINDMAP("思维导图"),
+    LOGIC_RIGHT("逻辑图"),
+    LOGIC_LEFT("逻辑图·左"),
+    ORG_CHART("组织结构图"),
+    TREE_TABLE("树型表格"),
+    TIMELINE("时间轴"),
+    FISHBONE("鱼骨图"),
+    BRACKET("括号图");
 
     val label: String get() = L(labelKey)
-    val desc: String get() = L(descKey)
 }
 
 @Serializable
@@ -160,27 +159,41 @@ fun Topic.updateById(id: String, transform: (Topic) -> Topic): Topic {
     return if (changed) copy(children = newChildren) else this
 }
 
-/** Update every topic with [transform]; returns new root. */
+/** Update every topic with [transform]; reuses unchanged branches to keep the result stable. */
 fun Topic.mapAll(transform: (Topic) -> Topic): Topic {
     val self = transform(this)
-    return self.copy(children = self.children.map { it.mapAll(transform) })
+    val newChildren = self.children.map { it.mapAll(transform) }
+    var childrenChanged = newChildren.size != children.size
+    if (!childrenChanged) {
+        for (i in children.indices) {
+            if (newChildren[i] !== children[i]) { childrenChanged = true; break }
+        }
+    }
+    return if (self === this && !childrenChanged) this
+    else self.copy(children = if (childrenChanged) newChildren else self.children)
 }
 
-/** Remove topic by id; returns pair(newRoot, removed). Root itself cannot be removed (returns this, null). */
+/** Remove topic(s) with [id]; returns pair(newRoot, firstRemoved). Root itself cannot be removed (returns this, null). */
 fun Topic.removeById(id: String): Pair<Topic, Topic?> {
     if (this.id == id) return this to null
     var removed: Topic? = null
     fun walk(node: Topic): Topic {
-        if (node.children.none { it.id == id || it.hasDescendantWith(id) }) return node
-        val newChildren = mutableListOf<Topic>()
-        for (c in node.children) {
+        var rebuilt: MutableList<Topic>? = null
+        for ((i, c) in node.children.withIndex()) {
             if (c.id == id) {
-                removed = c
+                if (removed == null) removed = c
+                if (rebuilt == null) rebuilt = node.children.take(i).toMutableList()
             } else {
-                newChildren.add(walk(c))
+                val nc = walk(c)
+                if (rebuilt != null) {
+                    rebuilt.add(nc)
+                } else if (nc !== c) {
+                    rebuilt = node.children.take(i).toMutableList()
+                    rebuilt.add(nc)
+                }
             }
         }
-        return node.copy(children = newChildren)
+        return if (rebuilt == null) node else node.copy(children = rebuilt)
     }
     val newRoot = walk(this)
     return newRoot to removed
@@ -221,17 +234,6 @@ fun Topic.moveBy(id: String, delta: Int): Topic {
     return updateById(parent.id) { it.copy(children = list) }
 }
 
-/** Detach topic [id] and append it as the last child of [newParentId]. No-op if target is a descendant of topic. */
-fun Topic.moveInto(id: String, newParentId: String): Topic {
-    if (id == newParentId) return this
-    val node = findById(id) ?: return this
-    if (node.hasDescendantWith(newParentId)) return this
-    if (findParentOf(id)?.id == newParentId) return this
-    val (without, removed) = removeById(id)
-    if (removed == null) return this
-    return without.addChild(newParentId, removed)
-}
-
 /** Reorder/sibling helpers */
 fun Topic.indexOfChild(id: String): Int = children.indexOfFirst { it.id == id }
 
@@ -260,15 +262,6 @@ fun Topic.filterVisible(predicate: (Topic) -> Boolean): List<String> {
     return out
 }
 
-/** Find the nearest sibling of [id] in the given direction among visible nodes (pre-order). */
-fun Topic.nextVisible(id: String, step: Int): Topic? {
-    val flat = flattenVisible()
-    val idx = flat.indexOfFirst { it.first.id == id }
-    if (idx < 0) return null
-    val n = idx + step
-    return if (n in flat.indices) flat[n].first else null
-}
-
 // ---------------------------------------------------------------------------
 // Sheet helpers
 // ---------------------------------------------------------------------------
@@ -278,12 +271,26 @@ fun Sheet.updateRoot(transform: (Topic) -> Topic): Sheet {
     return if (next == root) this else copy(root = next)
 }
 
-fun Sheet.pruneDanglingRelations() : Sheet {
-    val valid = root.mapAll { it }.let { r -> mutableSetOf<String>().also { set -> fun walk(t: Topic) { set.add(t.id); t.children.forEach(::walk) }; walk(r) } }
+fun Sheet.pruneDanglingRelations(): Sheet {
+    val valid = mutableSetOf<String>()
+    fun collect(t: Topic) {
+        valid.add(t.id)
+        t.children.forEach(::collect)
+    }
+    collect(root)
+    val nextRelationships = relationships.filter { it.from in valid && it.to in valid }
+    val nextSummaries = summaries
+        .map { s -> if (s.topics.all { it in valid }) s else s.copy(topics = s.topics.filter { it in valid }) }
+        .filter { it.topics.isNotEmpty() }
+    val nextBoundaries = boundaries
+        .map { b -> if (b.topics.all { it in valid }) b else b.copy(topics = b.topics.filter { it in valid }) }
+        .filter { it.topics.isNotEmpty() }
+    if (nextRelationships.size == relationships.size &&
+        nextSummaries == summaries && nextBoundaries == boundaries) return this
     return copy(
-        relationships = relationships.filter { it.from in valid && it.to in valid },
-        summaries = summaries.map { s -> s.copy(topics = s.topics.filter { it in valid }) }.filter { it.topics.isNotEmpty() },
-        boundaries = boundaries.map { b -> b.copy(topics = b.topics.filter { it in valid }) }.filter { it.topics.isNotEmpty() }
+        relationships = nextRelationships,
+        summaries = nextSummaries,
+        boundaries = nextBoundaries
     )
 }
 
@@ -293,11 +300,10 @@ fun Sheet.pruneDanglingRelations() : Sheet {
 
 fun parseHexColor(hex: String): Long? {
     val s = hex.trim().removePrefix("#")
-    return when (s.length) {
-        6 -> ("FF$s").toLong(16)
-        8 -> s.toLong(16)
-        else -> null
-    }
+    if (s.length != 6 && s.length != 8) return null
+    if (s.any { it !in '0'..'9' && it !in 'a'..'f' && it !in 'A'..'F' }) return null
+    val raw = if (s.length == 6) "FF$s" else s
+    return raw.toLongOrNull(16)
 }
 
 fun Long.toHexColor(): String = "#" + (this and 0xFFFFFF).toString(16).padStart(6, '0').uppercase()
