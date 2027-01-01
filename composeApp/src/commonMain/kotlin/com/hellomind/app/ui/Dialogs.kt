@@ -8,11 +8,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -72,7 +75,9 @@ import com.hellomind.app.i18n.I18n
 import com.hellomind.app.i18n.L
 import com.hellomind.app.layout.MapLayout
 import com.hellomind.app.layout.MapLayoutEngine
+import com.hellomind.app.model.TEMPLATE_CATEGORIES
 import com.hellomind.app.model.TemplateInfo
+import com.hellomind.app.model.TemplateVariant
 import com.hellomind.app.model.Templates
 import com.hellomind.app.model.Themes
 import com.hellomind.app.model.toColor
@@ -102,6 +107,8 @@ object TemplatePreviewCache {
         return layouts.getOrPut(t.id) { MapLayoutEngine.layout(t.build()) }
     }
 
+    fun topicCountOf(t: TemplateInfo): Int = layoutOf(t).nodes.size
+
     val showcaseLayout: MapLayout
         get() {
             ensureLanguage()
@@ -110,12 +117,19 @@ object TemplatePreviewCache {
 }
 
 /**
- * Template card. A single click only hovers (previews the card with a slight lift); applying a
- * template requires a double-click or the explicit L("使用此模板") button so it can never happen by
- * an accidental click. The button is always visible (touch devices have no hover).
+ * Template card with an inline live preview. A single click only hovers (previews the card with a
+ * slight lift); applying a template requires a double-click or the explicit L("使用此模板") button so
+ * it can never happen by an accidental click. The button is always visible (touch devices have no
+ * hover), and the heart toggles a local favorite without creating the template.
  */
 @Composable
-fun TemplateCard(template: TemplateInfo, modifier: Modifier = Modifier, onApply: () -> Unit) {
+fun TemplateCard(
+    template: TemplateInfo,
+    modifier: Modifier = Modifier,
+    favorite: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null,
+    onApply: () -> Unit
+) {
     val layout = remember(template.id, I18n.current) { TemplatePreviewCache.layoutOf(template) }
     val theme = Themes.byId(template.themeId)
     val measurer = rememberTextMeasurer()
@@ -143,28 +157,50 @@ fun TemplateCard(template: TemplateInfo, modifier: Modifier = Modifier, onApply:
             Canvas(Modifier.fillMaxSize()) {
                 drawMapThumbnail(layout, theme, measurer, Rect(0f, 0f, size.width, size.height))
             }
-        }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    template.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
-                )
+            if (onToggleFavorite != null) {
                 Box(
-                    Modifier.clip(RoundedCornerShape(7.dp)).background(Brand.Indigo.copy(alpha = 0.1f))
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                    Modifier.align(Alignment.TopEnd).padding(4.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.90f))
+                        .clickable { onToggleFavorite() }
+                        .padding(horizontal = 7.dp, vertical = 4.dp)
                 ) {
-                    Text(template.category, fontSize = 10.sp, color = Brand.Indigo, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (favorite) "♥" else "♡",
+                        fontSize = 14.sp,
+                        color = if (favorite) Brand.Coral else Brand.Ink.copy(alpha = 0.62f),
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
-            VSpace(4.dp)
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Text(
+                template.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface, maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            VSpace(5.dp)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                TemplateBadge(template.category, Brand.Indigo)
+                TemplateBadge(L(template.variant.labelKey), if (template.variant == TemplateVariant.BLANK) Brand.Violet else Brand.Coral)
+                TemplateBadge(template.structure.label, Brand.Teal)
+            }
+            VSpace(6.dp)
             Text(
                 template.desc, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1, overflow = TextOverflow.Ellipsis
+                maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 16.sp
             )
             VSpace(8.dp)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    L("{0} 个主题", TemplatePreviewCache.topicCountOf(template)),
+                    fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                )
                 val btnShape = RoundedCornerShape(9.dp)
                 Box(
                     Modifier
@@ -175,7 +211,8 @@ fun TemplateCard(template: TemplateInfo, modifier: Modifier = Modifier, onApply:
                 ) {
                     Text(
                         L("使用此模板"),
-                        fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         color = if (hovered) Color.White else Brand.Indigo
                     )
                 }
@@ -185,40 +222,218 @@ fun TemplateCard(template: TemplateInfo, modifier: Modifier = Modifier, onApply:
 }
 
 @Composable
+private fun TemplateBadge(text: String, color: Color) {
+    Box(
+        Modifier.clip(RoundedCornerShape(7.dp)).background(color.copy(alpha = 0.11f))
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+    ) {
+        Text(text, fontSize = 10.sp, color = color, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+@Composable
+private fun TemplateCategoryRow(
+    label: String,
+    count: Int,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(10.dp)
+    Row(
+        Modifier.fillMaxWidth()
+            .clip(shape)
+            .background(if (selected) Brand.Indigo.copy(alpha = 0.12f) else Color.Transparent)
+            .clickable { onClick() }
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            label, fontSize = 12.5.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) Brand.Indigo else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+        )
+        Text(
+            count.toString(), fontSize = 11.sp,
+            color = if (selected) Brand.Indigo else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
 fun TemplatePickerDialog(state: com.hellomind.app.state.EditorState, onPick: (TemplateInfo) -> Unit) {
     if (!state.showTemplates) return
+    var query by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("全部") }
+    var variantFilter by remember { mutableStateOf("全部") }
+
+    val all = Templates.all
+    val recentTemplates = remember(state.recentTemplates, I18n.current) {
+        state.recentTemplates.mapNotNull { id -> all.firstOrNull { it.id == id } }
+    }
+    val favoriteTemplates = remember(state.favoriteTemplates, I18n.current) {
+        all.filter { it.id in state.favoriteTemplates }
+    }
+    val categoryBase = when (category) {
+        "最近使用" -> recentTemplates
+        "我的收藏" -> favoriteTemplates
+        "全部" -> all
+        else -> all.filter { it.categoryKey == category }
+    }
+    val q = query.trim().lowercase()
+    val filtered = categoryBase.filter { t ->
+        val variantMatches = variantFilter == "全部" ||
+            (variantFilter == "示例模板" && t.variant == TemplateVariant.EXAMPLE) ||
+            (variantFilter == "空白模板" && t.variant == TemplateVariant.BLANK)
+        val textMatches = q.isEmpty() || listOf(
+            t.name, t.desc, t.category, t.categoryKey, t.structure.label, L(t.variant.labelKey), t.id,
+            t.nameKey, t.descKey, t.keywords.joinToString(" ")
+        ).any { it.lowercase().contains(q) }
+        variantMatches && textMatches
+    }
+    val resetFilters = {
+        query = ""
+        variantFilter = "全部"
+        category = "全部"
+    }
+
     Dialog(
         onDismissRequest = { state.showTemplates = false },
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Column(
-            Modifier.fillMaxWidth(0.93f).fillMaxHeight(0.9f)
+        BoxWithConstraints(
+            Modifier.fillMaxWidth(0.95f).fillMaxHeight(0.92f)
                 .clip(RoundedCornerShape(24.dp))
                 .background(MaterialTheme.colorScheme.background)
                 .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), RoundedCornerShape(24.dp))
-                .padding(horizontal = 24.dp, vertical = 18.dp)
+                .padding(horizontal = 20.dp, vertical = 16.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(L("模板中心"), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                    Text(
-                        L("{0} 套内置模板 · 悬停预览，双击卡片或点击「使用此模板」开始创作", Templates.all.size),
-                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                ToolButton(L("关闭"), onClick = { state.showTemplates = false })
+            val wide = maxWidth >= 760.dp
+            val railItems = listOf(
+                Triple("全部", L("全部模板"), all.size),
+                Triple("最近使用", L("最近使用"), recentTemplates.size),
+                Triple("我的收藏", L("我的收藏"), favoriteTemplates.size)
+            ) + TEMPLATE_CATEGORIES.map { key ->
+                Triple(key, L(key), all.count { it.categoryKey == key })
             }
-            VSpace(14.dp)
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(210.dp),
-                modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                contentPadding = PaddingValues(bottom = 20.dp)
-            ) {
-                items(Templates.all, key = { it.id }) { t ->
-                    TemplateCard(t, modifier = Modifier.fillMaxWidth(), onApply = { onPick(t) })
+            Column(Modifier.fillMaxSize()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(L("模板中心"), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        Text(
+                            L("{0} 套模板 · 按分类、结构、关键词筛选；收藏与最近使用仅保存在本机", all.size),
+                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    ToolButton(L("关闭"), onClick = { state.showTemplates = false })
                 }
+                VSpace(12.dp)
+
+                if (wide) {
+                    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Column(
+                            Modifier.width(178.dp).fillMaxHeight().verticalScroll(rememberScrollState())
+                        ) {
+                            railItems.forEach { (key, label, count) ->
+                                TemplateCategoryRow(label, count, category == key) { category = key }
+                            }
+                        }
+                        Column(Modifier.weight(1f).fillMaxHeight()) {
+                            TemplateFiltersAndGrid(
+                                query = query, onQueryChange = { query = it },
+                                variantFilter = variantFilter, onVariantChange = { variantFilter = it },
+                                filtered = filtered, state = state, onPick = onPick,
+                                onReset = resetFilters
+                            )
+                        }
+                    }
+                } else {
+                    Column(Modifier.fillMaxSize()) {
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            railItems.forEach { (key, label, count) ->
+                                SelectChip(
+                                    text = if (count > 0) "$label $count" else label,
+                                    selected = category == key,
+                                    onClick = { category = key }
+                                )
+                            }
+                        }
+                        VSpace(8.dp)
+                        TemplateFiltersAndGrid(
+                            query = query, onQueryChange = { query = it },
+                            variantFilter = variantFilter, onVariantChange = { variantFilter = it },
+                            filtered = filtered, state = state, onPick = onPick,
+                            onReset = resetFilters
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TemplateFiltersAndGrid(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    variantFilter: String,
+    onVariantChange: (String) -> Unit,
+    filtered: List<TemplateInfo>,
+    state: com.hellomind.app.state.EditorState,
+    onPick: (TemplateInfo) -> Unit,
+    onReset: () -> Unit
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SoftTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            placeholder = L("搜索模板名称、场景或结构…"),
+            modifier = Modifier.weight(1f),
+            singleLine = true
+        )
+    }
+    VSpace(8.dp)
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf("全部", "示例模板", "空白模板").forEach { key ->
+            SelectChip(
+                text = if (key == "全部") L("全部") else L(key),
+                selected = variantFilter == key,
+                onClick = { onVariantChange(key) }
+            )
+        }
+    }
+    VSpace(10.dp)
+    if (filtered.isEmpty()) {
+        Column(
+            Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(L("没有找到匹配的模板"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+            VSpace(6.dp)
+            Text(L("试试其他关键词，或清空筛选条件"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            VSpace(10.dp)
+            ToolButton(L("清空筛选"), onClick = onReset)
+        }
+    } else {
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(205.dp),
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(bottom = 20.dp)
+        ) {
+            items(filtered, key = { it.id }) { t ->
+                TemplateCard(
+                    template = t,
+                    modifier = Modifier.fillMaxWidth(),
+                    favorite = t.id in state.favoriteTemplates,
+                    onToggleFavorite = { state.toggleTemplateFavorite(t.id) },
+                    onApply = { onPick(t) }
+                )
             }
         }
     }
@@ -242,7 +457,7 @@ fun AboutDialog(state: com.hellomind.app.state.EditorState) {
             Text(L("v0.1.5 · Apache-2.0 开源许可"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             VSpace(14.dp)
             Text(
-                L("一款免费、完全离线、注重设计感的开源思维导图。\n支持 8 种结构、10 套主题、{0} 套模板，并可与 XMind、Markdown、OPML、FreeMind 文件互通。", Templates.all.size),
+                L("一款免费、完全离线、注重设计感的开源思维导图。\n支持 8 种结构、{1} 套主题、{0} 套模板，并可与 XMind、Markdown、OPML、FreeMind 文件互通。", Templates.all.size, Themes.all.size),
                 fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface, lineHeight = 20.sp
             )
             VSpace(12.dp)

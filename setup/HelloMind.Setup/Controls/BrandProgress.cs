@@ -17,8 +17,8 @@ public enum BrandProgressState
 }
 
 /// <summary>
-/// 自绘进度条：细线轨道 + HelloMind 品牌色（靛蓝 → 紫 → 珊瑚）渐变光带 + 流动细段 + 光点 + 阶段节点。
-/// 配色与 HelloMind 自身的 Brand 色板、浅色纸感界面保持一致（靛蓝为主，紫色过渡，珊瑚点睛）。
+/// 自绘进度条：细线轨道 + HelloMind 品牌色（暖橙 → 珊瑚红）渐变光带 + 流动细段 + 光点 + 阶段节点。
+/// 配色与 HelloMind 自身的 Brand 色板、浅色纸感界面保持一致（暖橙为主，橙色过渡，浅珊瑚点睛）。
 /// </summary>
 public sealed class BrandProgress : Control
 {
@@ -36,16 +36,16 @@ public sealed class BrandProgress : Control
 
     private static readonly IReadOnlyList<string> DefaultLabels = new[] { "准备", "复制文件", "写入集成", "完成" };
 
-    // HelloMind Brand：Indigo #5B4BE8 / Violet #8B5CF6 / Coral #FF7A59 / Ink #1E1B3A
-    private static readonly Color Indigo = Color.Parse("#5B4BE8");
-    private static readonly Color IndigoDeep = Color.Parse("#4338CA");
-    private static readonly Color Violet = Color.Parse("#8B5CF6");
-    private static readonly Color Coral = Color.Parse("#FF7A59");
-    private static readonly Color Rose = Color.Parse("#E11D48");
-    private static readonly Color CoralSoft = Color.Parse("#FB7185");
+    // HelloMind Brand：Ember #FF5E2B / Tangerine #FF9A4D / Amber #FFC27A / Ink #2F1B12
+    private static readonly Color Ember = Color.Parse("#FF5E2B");
+    private static readonly Color EmberDeep = Color.Parse("#E8371A");
+    private static readonly Color Tangerine = Color.Parse("#FF9A4D");
+    private static readonly Color Amber = Color.Parse("#FFC27A");
+    private static readonly Color Flame = Color.Parse("#D92D16");
+    private static readonly Color AmberSoft = Color.Parse("#FFB27A");
     private static readonly Color White = Color.Parse("#FFFFFF");
-    private static readonly Color TextActive = Color.Parse("#1E1B3A");
-    private static readonly Color TextIdle = Color.Parse("#8A87A8");
+    private static readonly Color TextActive = Color.Parse("#2F1B12");
+    private static readonly Color TextIdle = Color.Parse("#9C7868");
 
     private readonly DispatcherTimer _timer;
     private double _t;
@@ -127,14 +127,14 @@ public sealed class BrandProgress : Control
         double lineY = 24;
         const double trackH = 4;
 
-        Color c1 = state == BrandProgressState.Error ? Rose : Indigo;
-        Color c2 = state == BrandProgressState.Error ? CoralSoft : Violet;
-        Color c3 = state == BrandProgressState.Error ? Rose : Coral;
-        Color accent = state == BrandProgressState.Error ? Rose : (state == BrandProgressState.Success ? Coral : Indigo);
+        Color c1 = state == BrandProgressState.Error ? Flame : Ember;
+        Color c2 = state == BrandProgressState.Error ? AmberSoft : Tangerine;
+        Color c3 = state == BrandProgressState.Error ? Flame : Amber;
+        Color accent = state == BrandProgressState.Error ? Flame : (state == BrandProgressState.Success ? Amber : Ember);
 
         // ── 背景轨道：浅薰衣草色细线，在纸感背景上有清晰的凹槽感 ──
         var trackRect = new Rect(x0, lineY - trackH / 2, span, trackH);
-        context.DrawRectangle(new SolidColorBrush(Color.Parse("#E7E3F5")), null, trackRect, trackH / 2, trackH / 2);
+        context.DrawRectangle(new SolidColorBrush(Color.Parse("#F7E2D5")), null, trackRect, trackH / 2, trackH / 2);
         using (context.PushClip(new RoundedRect(trackRect, trackH / 2)))
         {
             // 轨道上沿一条 1px 高光
@@ -228,8 +228,8 @@ public sealed class BrandProgress : Control
                 }
                 else if (state == BrandProgressState.Error)
                 {
-                    context.DrawEllipse(new SolidColorBrush(Rose, 0.12), null, new Point(tipX, lineY), 16, 16);
-                    context.DrawEllipse(new SolidColorBrush(Rose, 0.28), null, new Point(tipX, lineY), 8.5, 8.5);
+                    context.DrawEllipse(new SolidColorBrush(Flame, 0.12), null, new Point(tipX, lineY), 16, 16);
+                    context.DrawEllipse(new SolidColorBrush(Flame, 0.28), null, new Point(tipX, lineY), 8.5, 8.5);
                     context.DrawEllipse(new SolidColorBrush(White), null, new Point(tipX, lineY), 3.4, 3.4);
                 }
             }
@@ -250,7 +250,7 @@ public sealed class BrandProgress : Control
 
             if (active)
             {
-                var glowColor = isErrorNode ? Rose : accent;
+                var glowColor = isErrorNode ? Flame : accent;
                 context.DrawEllipse(new SolidColorBrush(glowColor, 0.14), null, new Point(nx, lineY), 12, 12);
             }
 
@@ -262,13 +262,13 @@ public sealed class BrandProgress : Control
             }
             else if (active)
             {
-                var ring = isErrorNode ? Rose : accent;
+                var ring = isErrorNode ? Flame : accent;
                 context.DrawEllipse(new SolidColorBrush(White), new Pen(new SolidColorBrush(ring, 0.95), 1.8), new Point(nx, lineY), r, r);
                 context.DrawEllipse(new SolidColorBrush(ring), null, new Point(nx, lineY), 2.4, 2.4);
             }
             else
             {
-                context.DrawEllipse(new SolidColorBrush(White), new Pen(new SolidColorBrush(Color.Parse("#D8D2EF")), 1.25), new Point(nx, lineY), r, r);
+                context.DrawEllipse(new SolidColorBrush(White), new Pen(new SolidColorBrush(Color.Parse("#F4D3C2")), 1.25), new Point(nx, lineY), r, r);
             }
 
             string text = i < labels.Count ? labels[i] : string.Empty;
@@ -276,7 +276,7 @@ public sealed class BrandProgress : Control
                 continue;
 
             bool emphasized = done || active;
-            var color = isErrorNode ? Rose : (emphasized ? TextActive : TextIdle);
+            var color = isErrorNode ? Flame : (emphasized ? TextActive : TextIdle);
             var ft = new FormattedText(
                 text,
                 culture,

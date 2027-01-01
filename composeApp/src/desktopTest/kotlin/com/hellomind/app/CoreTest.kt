@@ -6,8 +6,18 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import org.jetbrains.skia.Image
 import com.hellomind.app.io.DocCodec
+import com.hellomind.app.i18n.AppLanguage
+import com.hellomind.app.i18n.ArStrings
+import com.hellomind.app.i18n.DeStrings
+import com.hellomind.app.i18n.EnStrings
+import com.hellomind.app.i18n.EsStrings
+import com.hellomind.app.i18n.FrStrings
 import com.hellomind.app.i18n.I18n
+import com.hellomind.app.i18n.JaStrings
+import com.hellomind.app.i18n.KoStrings
 import com.hellomind.app.i18n.L
+import com.hellomind.app.i18n.RuStrings
+import com.hellomind.app.i18n.ZhTwStrings
 import com.hellomind.app.io.Exporters
 import com.hellomind.app.io.TextCodec
 import com.hellomind.app.io.XmindCodec
@@ -15,15 +25,23 @@ import com.hellomind.app.layout.MapLayoutEngine
 import com.hellomind.app.layout.textWidthOf
 import com.hellomind.app.layout.wrapText
 import com.hellomind.app.state.EditorState
+import com.hellomind.app.state.UiPrefs
+import com.hellomind.app.state.UiPrefsCodec
 import com.hellomind.app.model.Boundary
 import com.hellomind.app.model.Ids
+import com.hellomind.app.model.LEGACY_MARKER_LABELS
+import com.hellomind.app.model.MARKER_GLYPHS
+import com.hellomind.app.model.MARKER_GROUPS
 import com.hellomind.app.model.MindMapDoc
 import com.hellomind.app.model.MindTheme
+import com.hellomind.app.model.QuickStyles
 import com.hellomind.app.model.Relationship
 import com.hellomind.app.model.Sheet
 import com.hellomind.app.model.StructureType
 import com.hellomind.app.model.Summary
+import com.hellomind.app.model.TEMPLATE_CATEGORIES
 import com.hellomind.app.model.TaskInfo
+import com.hellomind.app.model.TemplateVariant
 import com.hellomind.app.model.Templates
 import com.hellomind.app.model.Themes
 import com.hellomind.app.model.Topic
@@ -41,6 +59,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.assertContentEquals
 
@@ -94,12 +113,27 @@ class CoreTest {
 
     @Test
     fun templatesAllBuildAndLayout() {
-        assertEquals(13, Templates.all.size)
+        // 47 example/guide templates + 8 blank structure starters.
+        assertEquals(55, Templates.all.size)
+        assertEquals(47, Templates.all.count { it.variant == TemplateVariant.EXAMPLE })
+        assertEquals(8, Templates.all.count { it.categoryKey == "结构" && it.variant == TemplateVariant.BLANK })
+        assertEquals(55, Templates.all.map { it.id }.toSet().size, "duplicate template id")
+        assertEquals(6, Templates.featured.size)
+        assertEquals(24, Themes.all.size)
+        assertEquals(24, Themes.all.map { it.id }.toSet().size, "duplicate theme id")
+        fun blankTitles(t: Topic): Int =
+            (if (t.title.isBlank()) 1 else 0) + t.children.sumOf { blankTitles(it) }
         for (t in Templates.all) {
-            val sheet = t.build()
+            assertTrue(t.id.isNotBlank(), "template id blank")
+            assertTrue(t.name.isNotBlank(), "template ${t.id} name blank")
+            assertTrue(t.desc.isNotBlank(), "template ${t.id} desc blank")
+            assertTrue(t.category in TEMPLATE_CATEGORIES, "template ${t.id} category missing: ${t.category}")
+            val sheet = assertNotNull(runCatching { t.build() }.getOrNull(), "template ${t.id} build failed")
             assertTrue(sheet.root.title.isNotBlank(), "template ${t.id} root title blank")
-            assertTrue(sheet.root.children.isNotEmpty(), "template ${t.id} has no children")
+            assertTrue(sheet.root.children.size >= 3, "template ${t.id} too few branches")
+            assertEquals(0, blankTitles(sheet.root), "template ${t.id} blank topic titles")
             assertTrue(Themes.all.any { it.id == sheet.themeId }, "template ${t.id} theme missing: ${sheet.themeId}")
+            assertEquals(t.structure, sheet.structure, "template ${t.id} structure mismatch")
             val layout = MapLayoutEngine.layout(sheet)
             assertEquals(sheet.root.countVisible(), layout.nodes.size, "template ${t.id} layout node count")
             for (n in layout.nodes) {
@@ -109,6 +143,110 @@ class CoreTest {
             assertTrue(layout.bounds.w > 0f && layout.bounds.h > 0f)
         }
         assertTrue(MapLayoutEngine.layout(Templates.showcase()).nodes.isNotEmpty())
+    }
+
+    @Test
+    fun everyDynamicLocalizedKeyHasTranslations() {
+        val keys = buildSet {
+            addAll(TEMPLATE_CATEGORIES)
+            Templates.all.forEach { add(it.nameKey); add(it.descKey); add(it.categoryKey) }
+            TemplateVariant.entries.forEach { add(it.labelKey) }
+            MARKER_GROUPS.forEach { add(it.nameKey) }
+            addAll(LEGACY_MARKER_LABELS.values)
+            QuickStyles.all.forEach { add(it.nameKey) }
+            Themes.all.forEach { add(it.name) }
+        }
+        val maps = mapOf(
+            AppLanguage.ZH_TW to ZhTwStrings.map,
+            AppLanguage.EN to EnStrings.map,
+            AppLanguage.KO to KoStrings.map,
+            AppLanguage.JA to JaStrings.map,
+            AppLanguage.RU to RuStrings.map,
+            AppLanguage.DE to DeStrings.map,
+            AppLanguage.FR to FrStrings.map,
+            AppLanguage.ES to EsStrings.map,
+            AppLanguage.AR to ArStrings.map
+        )
+        for ((lang, map) in maps) {
+            val missing = keys.filter { it !in map }
+            assertTrue(missing.isEmpty(), "${lang.id} missing translations: ${missing.joinToString()}")
+        }
+    }
+
+    @Test
+    fun templateFavoritesAndRecentsStayBoundedAndOrdered() {
+        val st = EditorState(persistEnabled = false)
+        st.noteTemplateUsed("meeting")
+        st.noteTemplateUsed("swot")
+        st.noteTemplateUsed("meeting")
+        assertEquals(listOf("meeting", "swot"), st.recentTemplates)
+        for (i in 0 until 12) st.noteTemplateUsed("tpl$i")
+        assertEquals(8, st.recentTemplates.size)
+        assertEquals("tpl11", st.recentTemplates.first())
+
+        st.toggleTemplateFavorite("reading")
+        st.toggleTemplateFavorite("reading")
+        assertTrue(st.favoriteTemplates.isEmpty())
+        st.toggleTemplateFavorite("reading")
+        st.toggleTemplateFavorite("swot")
+        assertEquals(listOf("reading", "swot"), st.favoriteTemplates)
+
+        val prefs = UiPrefsCodec.sanitize(
+            UiPrefs(
+                recentTemplates = listOf(" ", "a", "a", "x".repeat(90)),
+                favoriteTemplates = List(210) { "t$it" }
+            )
+        )
+        assertEquals(listOf("a"), prefs.recentTemplates)
+        assertEquals(200, prefs.favoriteTemplates?.size)
+    }
+
+    @Test
+    fun markerGroupsAreCompleteAndExclusiveGroupsReplace() {
+        assertEquals(8, MARKER_GROUPS.size)
+        assertEquals(64, MARKER_GROUPS.sumOf { it.markers.size })
+        assertEquals(64, MARKER_GROUPS.flatMap { it.markers }.toSet().size, "marker glyphs must be unique")
+        assertEquals(64, MARKER_GLYPHS.size)
+        assertEquals(8, MARKER_GROUPS.map { it.id }.toSet().size)
+
+        val st = EditorState(persistEnabled = false)
+        val s = sampleSheet()
+        st.openDoc("markers.hmm", MindMapDoc(sheets = listOf(s)))
+        st.selectedId = s.root.children.first().id
+        val target = s.root.children.first().id
+        st.toggleMarker("❗")
+        st.toggleMarker("🔺")
+        val afterPriority = st.sheet.root.findById(target)!!.markers
+        assertTrue("🔺" in afterPriority)
+        assertFalse("❗" in afterPriority, "exclusive priority group must replace previous mark")
+        st.toggleMarker("💡")
+        st.toggleMarker("❓")
+        val afterSymbols = st.sheet.root.findById(target)!!.markers
+        assertTrue("💡" in afterSymbols && "❓" in afterSymbols, "non-exclusive group keeps multiple marks")
+        st.toggleMarker("🔺")
+        assertFalse("🔺" in st.sheet.root.findById(target)!!.markers)
+    }
+
+    @Test
+    fun quickStylesApplyAndUndoAsOneStep() {
+        val st = EditorState(persistEnabled = false)
+        val s = sampleSheet()
+        st.openDoc("styles.hmm", MindMapDoc(sheets = listOf(s)))
+        val target = s.root.children.first()
+        st.selectedId = target.id
+        st.applyQuickStyle("warm")
+        val styled = st.sheet.root.findById(target.id)!!
+        assertEquals("#FFE8D6", styled.style?.fill)
+        assertEquals("#8A3B12", styled.style?.textColor)
+        assertEquals(false, styled.style?.bold)
+        assertTrue(st.canUndo)
+        st.undo()
+        // sampleSheet 的分支一本就带样式，撤销应恢复原始样式而不是清空。
+        val restored = st.sheet.root.findById(target.id)!!
+        assertEquals("#FFE4E6", restored.style?.fill)
+        assertEquals("#111827", restored.style?.textColor)
+        assertEquals(true, restored.style?.bold)
+        assertFalse(st.canUndo)
     }
 
     @Test
@@ -158,7 +296,7 @@ class CoreTest {
         assertEquals("这是一段备注", a.note)
         assertEquals("https://example.com", a.hyperlink)
         assertNotNull(a.task)
-        assertEquals(40, a.task!!.progress)
+        assertEquals(40, a.task.progress)
         // tree shape preserved
         assertEquals(listOf("分支一", "分支二"), s0.root.children.map { it.title })
         assertEquals(listOf("子项 A", "子项 B"), a.children.map { it.title })
@@ -323,8 +461,8 @@ class CoreTest {
         val content = """[{"id":"s","title":"T","rootTopic":{"id":"r","title":"R","children":{"attached":[{"id":"a","title":"A","markers":[{"markerId":"star-yellow"},{"markerId":"star-yellow"},{"markerId":"unknown-weird"},{"markerId":"task-start"}]}]}}}]"""
         val doc = XmindCodec.importContentArrayChecked(content)
         val a = doc.sheets[0].root.children[0]
-        // star-yellow is deduplicated, unknown-weird is dropped, task-start maps onto the palette's alarm clock
-        assertEquals(listOf("⭐", "⏰"), a.markers)
+        // star-yellow 去重，unknown-weird 丢弃，task-start 对应进度组的未开始标记
+        assertEquals(listOf("⭐", "⬜"), a.markers)
 
         val notZip = assertFailsWith<IllegalArgumentException> { XmindCodec.importChecked("hello".encodeToByteArray()) }
         assertTrue(notZip.message!!.contains(".xmind"))
@@ -509,10 +647,10 @@ class CoreTest {
 
     @Test
     fun xmindKeepsEveryPaletteMarker() {
-        val palette = com.hellomind.app.model.MARKER_PALETTE.map { it.first }
+        val palette = MARKER_GLYPHS
         val root = topic(title = "根", children = listOf(topic(title = "全标记", markers = palette)))
         val doc = MindMapDoc(sheets = listOf(Sheet(id = "s1", title = "标记", root = root)))
-        val back = XmindCodec.importChecked(XmindCodec.export(doc))!!
+        val back = XmindCodec.importChecked(XmindCodec.export(doc))
         assertEquals(palette, back.sheets.first().root.children.first().markers)
     }
 

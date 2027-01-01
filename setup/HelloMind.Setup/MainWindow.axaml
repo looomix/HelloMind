@@ -7,56 +7,56 @@
         CanResize="False"
         SystemDecorations="None"
         WindowStartupLocation="CenterScreen"
-        Background="#F6F5FC"
+        Background="#FFF8F3"
         FontFamily="Microsoft YaHei UI, Segoe UI, sans-serif"
         Title="HelloMind 安装程序">
   <Grid ClipToBounds="True">
-    <!-- HelloMind 纸感浅色背景 + 靛蓝 / 紫 / 珊瑚品牌柔光 -->
-    <Border Background="#F6F5FC" />
+    <!-- HelloMind 纸感浅色背景 + 暖橙 / 橙 / 珊瑚品牌柔光 -->
+    <Border Background="#FFF8F3" />
     <Canvas ClipToBounds="True" IsHitTestVisible="False">
       <Ellipse Width="560" Height="560" Canvas.Left="-230" Canvas.Top="-300" Opacity="0.95">
         <Ellipse.Fill>
           <RadialGradientBrush Center="0.5,0.5" GradientOrigin="0.5,0.5" RadiusX="55%" RadiusY="55%">
-            <GradientStop Color="#265B4BE8" Offset="0" />
-            <GradientStop Color="#005B4BE8" Offset="1" />
+            <GradientStop Color="#26FF5E2B" Offset="0" />
+            <GradientStop Color="#00FF5E2B" Offset="1" />
           </RadialGradientBrush>
         </Ellipse.Fill>
       </Ellipse>
       <Ellipse Width="620" Height="620" Canvas.Left="480" Canvas.Top="290" Opacity="0.85">
         <Ellipse.Fill>
           <RadialGradientBrush Center="0.5,0.5" GradientOrigin="0.5,0.5" RadiusX="55%" RadiusY="55%">
-            <GradientStop Color="#228B5CF6" Offset="0" />
-            <GradientStop Color="#008B5CF6" Offset="1" />
+            <GradientStop Color="#22FF9A4D" Offset="0" />
+            <GradientStop Color="#00FF9A4D" Offset="1" />
           </RadialGradientBrush>
         </Ellipse.Fill>
       </Ellipse>
       <Ellipse Width="380" Height="380" Canvas.Left="-150" Canvas.Top="360" Opacity="0.85">
         <Ellipse.Fill>
           <RadialGradientBrush Center="0.5,0.5" GradientOrigin="0.5,0.5" RadiusX="55%" RadiusY="55%">
-            <GradientStop Color="#24FF7A59" Offset="0" />
-            <GradientStop Color="#00FF7A59" Offset="1" />
+            <GradientStop Color="#24FFC27A" Offset="0" />
+            <GradientStop Color="#00FFC27A" Offset="1" />
           </RadialGradientBrush>
         </Ellipse.Fill>
       </Ellipse>
 
       <!-- 右上角轻量节点装饰：呼应 HelloMind 的思维导图主题 -->
-      <Line StartPoint="650,130" EndPoint="714,96" Stroke="#225B4BE8" StrokeThickness="1.5" />
-      <Line StartPoint="714,96" EndPoint="780,112" Stroke="#228B5CF6" StrokeThickness="1.5" />
-      <Line StartPoint="714,96" EndPoint="736,54" Stroke="#185B4BE8" StrokeThickness="1.5" />
-      <Line StartPoint="780,112" EndPoint="724,162" Stroke="#22FF7A59" StrokeThickness="1.5" />
-      <Ellipse Width="10" Height="10" Canvas.Left="645" Canvas.Top="125" Fill="#665B4BE8" />
-      <Ellipse Width="14" Height="14" Canvas.Left="707" Canvas.Top="89" Fill="#668B5CF6" />
-      <Ellipse Width="9" Height="9" Canvas.Left="775" Canvas.Top="107" Fill="#88FF7A59" />
-      <Ellipse Width="8" Height="8" Canvas.Left="720" Canvas.Top="158" Fill="#558B5CF6" />
+      <Line StartPoint="650,130" EndPoint="714,96" Stroke="#22FF5E2B" StrokeThickness="1.5" />
+      <Line StartPoint="714,96" EndPoint="780,112" Stroke="#22FF9A4D" StrokeThickness="1.5" />
+      <Line StartPoint="714,96" EndPoint="736,54" Stroke="#18FF5E2B" StrokeThickness="1.5" />
+      <Line StartPoint="780,112" EndPoint="724,162" Stroke="#22FFC27A" StrokeThickness="1.5" />
+      <Ellipse Width="10" Height="10" Canvas.Left="645" Canvas.Top="125" Fill="#66FF5E2B" />
+      <Ellipse Width="14" Height="14" Canvas.Left="707" Canvas.Top="89" Fill="#66FF9A4D" />
+      <Ellipse Width="9" Height="9" Canvas.Left="775" Canvas.Top="107" Fill="#88FFC27A" />
+      <Ellipse Width="8" Height="8" Canvas.Left="720" Canvas.Top="158" Fill="#55FF9A4D" />
     </Canvas>
 
     <!-- 顶部品牌渐变线 -->
     <Border Height="3" VerticalAlignment="Top">
       <Border.Background>
         <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
-          <GradientStop Color="#5B4BE8" Offset="0" />
-          <GradientStop Color="#8B5CF6" Offset="0.68" />
-          <GradientStop Color="#FF7A59" Offset="1" />
+          <GradientStop Color="#FF5E2B" Offset="0" />
+          <GradientStop Color="#FF9A4D" Offset="0.68" />
+          <GradientStop Color="#FFC27A" Offset="1" />
         </LinearGradientBrush>
       </Border.Background>
     </Border>
@@ -66,9 +66,9 @@
       <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" Background="Transparent" PointerPressed="TitleBar_PointerPressed">
         <StackPanel Orientation="Horizontal" Spacing="10" Margin="26,0,0,0" VerticalAlignment="Center">
           <Image x:Name="LogoImage" Width="22" Height="22" />
-          <TextBlock Text="HelloMind" FontSize="13" FontWeight="SemiBold" Foreground="#1E1B3A" VerticalAlignment="Center" />
-          <Border Background="#EFEDFB" CornerRadius="10" Padding="9,3" VerticalAlignment="Center">
-            <TextBlock x:Name="VersionChip" Text="Windows x64" FontSize="11" Foreground="#5B4BE8" />
+          <TextBlock Text="HelloMind" FontSize="13" FontWeight="SemiBold" Foreground="#2F1B12" VerticalAlignment="Center" />
+          <Border Background="#FFEDE3" CornerRadius="10" Padding="9,3" VerticalAlignment="Center">
+            <TextBlock x:Name="VersionChip" Text="Windows x64" FontSize="11" Foreground="#FF5E2B" />
           </Border>
         </StackPanel>
         <Button x:Name="MinimizeButton" Grid.Column="1" Classes="chrome" Content="─" Click="Minimize_Click" ToolTip.Tip="最小化" />
@@ -77,24 +77,24 @@
 
       <!-- 标题与副标题 -->
       <StackPanel Grid.Row="1" Margin="48,12,48,0">
-        <TextBlock x:Name="HeadlineText" Text="安装 HelloMind" FontSize="32" FontWeight="SemiBold" Foreground="#1E1B3A" />
-        <TextBlock x:Name="SubText" Margin="0,8,0,0" Text="开源、离线、无广告的思维导图，让想法清晰生长。" FontSize="13.5" Foreground="#6B6887" TextWrapping="Wrap" />
+        <TextBlock x:Name="HeadlineText" Text="安装 HelloMind" FontSize="32" FontWeight="SemiBold" Foreground="#2F1B12" />
+        <TextBlock x:Name="SubText" Margin="0,8,0,0" Text="开源、离线、无广告的思维导图，让想法清晰生长。" FontSize="13.5" Foreground="#8C6A59" TextWrapping="Wrap" />
       </StackPanel>
 
       <!-- 安装位置卡片 -->
-      <Border x:Name="DestinationCard" Grid.Row="2" Margin="48,22,48,0" CornerRadius="14" Padding="18,14,10,12" BorderThickness="1" BorderBrush="#E7E3F5" Background="#FFFFFF" BoxShadow="0 10 26 0 #125B4BE8">
+      <Border x:Name="DestinationCard" Grid.Row="2" Margin="48,22,48,0" CornerRadius="14" Padding="18,14,10,12" BorderThickness="1" BorderBrush="#F7E2D5" Background="#FFFFFF" BoxShadow="0 10 26 0 #12FF5E2B">
         <Grid RowDefinitions="Auto,Auto">
           <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
-            <TextBlock x:Name="DestinationLabel" Text="安装位置" FontSize="12" Foreground="#6B6887" VerticalAlignment="Center" Margin="0,0,14,0" />
-            <Border x:Name="DestBorder" Grid.Column="1" Height="36" CornerRadius="9" Background="#F6F5FC" BorderThickness="1" BorderBrush="#E7E3F5">
-              <TextBox x:Name="DestText" Margin="2,0" VerticalAlignment="Center" FontSize="13" Foreground="#1E1B3A"
+            <TextBlock x:Name="DestinationLabel" Text="安装位置" FontSize="12" Foreground="#8C6A59" VerticalAlignment="Center" Margin="0,0,14,0" />
+            <Border x:Name="DestBorder" Grid.Column="1" Height="36" CornerRadius="9" Background="#FFF8F3" BorderThickness="1" BorderBrush="#F7E2D5">
+              <TextBox x:Name="DestText" Margin="2,0" VerticalAlignment="Center" FontSize="13" Foreground="#2F1B12"
                        Background="Transparent" BorderThickness="0" Padding="10,0" MinHeight="32"
                        VerticalContentAlignment="Center" Watermark="例如 D:\Apps\HelloMind"
                        LostFocus="DestText_LostFocus" ToolTip.Tip="可直接输入任意安装路径，不存在的文件夹会自动创建" />
             </Border>
             <Button x:Name="ChangeDirButton" Grid.Column="2" Classes="link" Content="更改…" Click="ChangeDir_Click" Margin="6,0,0,0" ToolTip.Tip="选择安装位置；选中磁盘根目录或已有文件夹时会自动创建其下的 HelloMind 文件夹" />
           </Grid>
-          <TextBlock x:Name="DestHint" Grid.Row="1" Margin="0,10,0,0" FontSize="11.5" Foreground="#6B6887" TextTrimming="CharacterEllipsis" />
+          <TextBlock x:Name="DestHint" Grid.Row="1" Margin="0,10,0,0" FontSize="11.5" Foreground="#8C6A59" TextTrimming="CharacterEllipsis" />
         </Grid>
       </Border>
 
@@ -103,13 +103,13 @@
         <StackPanel>
           <Grid ColumnDefinitions="Auto,*">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
-              <TextBlock x:Name="PercentText" Text="0" FontSize="68" FontWeight="Light" Foreground="#1E1B3A" FontFamily="Segoe UI Variable Display, Segoe UI" />
-              <TextBlock Text="%" FontSize="22" FontWeight="Light" Foreground="#8B5CF6" VerticalAlignment="Bottom" Margin="5,0,0,12" />
+              <TextBlock x:Name="PercentText" Text="0" FontSize="68" FontWeight="Light" Foreground="#2F1B12" FontFamily="Segoe UI Variable Display, Segoe UI" />
+              <TextBlock Text="%" FontSize="22" FontWeight="Light" Foreground="#FF9A4D" VerticalAlignment="Bottom" Margin="5,0,0,12" />
             </StackPanel>
             <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,0,8">
-              <TextBlock x:Name="StageText" Text="准备安装" FontSize="14" FontWeight="SemiBold" Foreground="#1E1B3A" HorizontalAlignment="Right" />
-              <TextBlock x:Name="BytesText" Text="" FontSize="11.5" Foreground="#6B6887" HorizontalAlignment="Right" Margin="0,5,0,0" />
-              <TextBlock x:Name="DetailText" Text="" FontSize="11.5" Foreground="#6B6887" HorizontalAlignment="Right" Margin="0,4,0,0" MaxWidth="420" TextTrimming="CharacterEllipsis" />
+              <TextBlock x:Name="StageText" Text="准备安装" FontSize="14" FontWeight="SemiBold" Foreground="#2F1B12" HorizontalAlignment="Right" />
+              <TextBlock x:Name="BytesText" Text="" FontSize="11.5" Foreground="#8C6A59" HorizontalAlignment="Right" Margin="0,5,0,0" />
+              <TextBlock x:Name="DetailText" Text="" FontSize="11.5" Foreground="#8C6A59" HorizontalAlignment="Right" Margin="0,4,0,0" MaxWidth="420" TextTrimming="CharacterEllipsis" />
             </StackPanel>
           </Grid>
           <controls:BrandProgress x:Name="ProgressLine" Height="84" Margin="0,8,0,0" />
@@ -126,7 +126,7 @@
         <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" Margin="0,14,0,0">
           <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
             <Button x:Name="OpenFolderButton" Classes="link" Content="打开安装目录" IsVisible="False" Click="OpenFolder_Click" TabIndex="4" Padding="0,4" />
-            <TextBlock x:Name="FootNote" Text="仅写入当前用户 · 自动关联导图格式 · 无需管理员权限" FontSize="11.5" Foreground="#8A87A8" VerticalAlignment="Center" />
+            <TextBlock x:Name="FootNote" Text="仅写入当前用户 · 自动关联导图格式 · 无需管理员权限" FontSize="11.5" Foreground="#9C7868" VerticalAlignment="Center" />
           </StackPanel>
           <Button x:Name="SecondaryButton" Grid.Column="1" Classes="secondary" Content="取消" Click="Secondary_Click" Margin="0,0,12,0" TabIndex="5" />
           <Button x:Name="PrimaryButton" Grid.Column="2" Classes="primary" Content="立即安装" Click="Primary_Click" TabIndex="6" />
@@ -139,9 +139,9 @@
       <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" Background="Transparent" PointerPressed="TitleBar_PointerPressed">
         <StackPanel Orientation="Horizontal" Spacing="10" Margin="26,0,0,0" VerticalAlignment="Center">
           <Image x:Name="GateLogoImage" Width="22" Height="22" />
-          <TextBlock Text="HelloMind" FontSize="13" FontWeight="SemiBold" Foreground="#1E1B3A" VerticalAlignment="Center" />
-          <Border Background="#EFEDFB" CornerRadius="10" Padding="9,3" VerticalAlignment="Center">
-            <TextBlock x:Name="GateVersionChip" Text="Windows x64" FontSize="11" Foreground="#5B4BE8" />
+          <TextBlock Text="HelloMind" FontSize="13" FontWeight="SemiBold" Foreground="#2F1B12" VerticalAlignment="Center" />
+          <Border Background="#FFEDE3" CornerRadius="10" Padding="9,3" VerticalAlignment="Center">
+            <TextBlock x:Name="GateVersionChip" Text="Windows x64" FontSize="11" Foreground="#FF5E2B" />
           </Border>
         </StackPanel>
         <Button x:Name="GateMinimizeButton" Grid.Column="1" Classes="chrome" Content="─" Click="Minimize_Click" ToolTip.Tip="最小化" />
@@ -149,20 +149,20 @@
       </Grid>
 
       <Grid Grid.Row="1" Margin="64,18,64,0" VerticalAlignment="Center">
-        <Border CornerRadius="20" Padding="36,30,36,28" BorderThickness="1" BorderBrush="#E7E3F5" Background="#FFFFFF" BoxShadow="0 16 40 0 #185B4BE8">
+        <Border CornerRadius="20" Padding="36,30,36,28" BorderThickness="1" BorderBrush="#F7E2D5" Background="#FFFFFF" BoxShadow="0 16 40 0 #18FF5E2B">
           <StackPanel Spacing="12">
-            <TextBlock x:Name="GateBrandLine" Text="HelloMind 安装程序" FontSize="12" FontWeight="SemiBold" Foreground="#5B4BE8" LetterSpacing="1.2" />
-            <TextBlock x:Name="GateTitle" Text="选择语言" FontSize="30" FontWeight="SemiBold" Foreground="#1E1B3A" />
-            <TextBlock x:Name="GateSubtitle" Text="开始前，请选择你希望使用的界面语言。" FontSize="13.5" Foreground="#6B6887" TextWrapping="Wrap" />
+            <TextBlock x:Name="GateBrandLine" Text="HelloMind 安装程序" FontSize="12" FontWeight="SemiBold" Foreground="#FF5E2B" LetterSpacing="1.2" />
+            <TextBlock x:Name="GateTitle" Text="选择语言" FontSize="30" FontWeight="SemiBold" Foreground="#2F1B12" />
+            <TextBlock x:Name="GateSubtitle" Text="开始前，请选择你希望使用的界面语言。" FontSize="13.5" Foreground="#8C6A59" TextWrapping="Wrap" />
             <ComboBox x:Name="LanguageCombo" HorizontalAlignment="Stretch" Height="44" FontSize="14" CornerRadius="10" Margin="0,8,0,0"
                       SelectionChanged="LanguageCombo_SelectionChanged" />
-            <TextBlock x:Name="GateHint" Text="安装完成后，可在 HelloMind 内随时切换语言。" FontSize="12" Foreground="#8A87A8" TextWrapping="Wrap" Margin="0,2,0,0" />
+            <TextBlock x:Name="GateHint" Text="安装完成后，可在 HelloMind 内随时切换语言。" FontSize="12" Foreground="#9C7868" TextWrapping="Wrap" Margin="0,2,0,0" />
             <Button x:Name="GateContinueButton" Classes="primary" Content="继续" HorizontalAlignment="Right" Margin="0,10,0,0" Click="LanguageContinue_Click" />
           </StackPanel>
         </Border>
       </Grid>
 
-      <TextBlock x:Name="GateFootText" Grid.Row="2" Text="仅写入当前用户 · 自动关联导图格式 · 无需管理员权限" HorizontalAlignment="Center" Margin="0,0,0,24" FontSize="11.5" Foreground="#8A87A8" />
+      <TextBlock x:Name="GateFootText" Grid.Row="2" Text="仅写入当前用户 · 自动关联导图格式 · 无需管理员权限" HorizontalAlignment="Center" Margin="0,0,0,24" FontSize="11.5" Foreground="#9C7868" />
     </Grid>
   </Grid>
 </Window>

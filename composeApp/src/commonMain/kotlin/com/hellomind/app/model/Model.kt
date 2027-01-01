@@ -308,18 +308,47 @@ fun parseHexColor(hex: String): Long? {
 
 fun Long.toHexColor(): String = "#" + (this and 0xFFFFFF).toString(16).padStart(6, '0').uppercase()
 
-/** Marker palette (emoji based, rendered by the platform font). */
-val MARKER_PALETTE: List<Pair<String, String>> = listOf(
-    "⭐" to "星标",
-    "🔥" to "火热",
-    "✅" to "已完成",
-    "❗" to "重要",
-    "❓" to "疑问",
-    "💡" to "想法",
-    "🎯" to "目标",
-    "⚠️" to "警示",
-    "🚀" to "推进",
-    "❤️" to "喜欢",
-    "📌" to "置顶",
-    "⏰" to "待办"
+/**
+ * Semantic marker (emoji glyph rendered by the platform font). Markers stay plain strings in the
+ * document model and XMind files, so grouping is a pure UI/interaction layer: an exclusive group
+ * behaves like XMind/EdrawMax priority marks (picking one replaces the previous mark in that group).
+ */
+data class MarkerGroup(
+    val id: String,
+    val nameKey: String,
+    val exclusive: Boolean,
+    val markers: List<String>
 )
+
+/** Source label keys for the original 12 markers; kept stable for hover tips and localization checks. */
+internal val LEGACY_MARKER_LABELS: Map<String, String> = mapOf(
+    "⭐" to "星标", "🔥" to "火热", "✅" to "已完成", "❗" to "重要",
+    "❓" to "疑问", "💡" to "想法", "🎯" to "目标", "⚠️" to "警示",
+    "🚀" to "推进", "❤️" to "喜欢", "📌" to "置顶", "⏰" to "待办"
+)
+
+/** Eight semantic marker groups, 64 glyphs in total. */
+val MARKER_GROUPS: List<MarkerGroup> = listOf(
+    MarkerGroup("priority", "优先级", exclusive = true, markers = listOf("❗", "⚠️", "🔺", "🔝", "1️⃣", "2️⃣", "3️⃣", "4️⃣")),
+    MarkerGroup("progress", "进度", exclusive = true, markers = listOf("⬜", "🟨", "🟩", "✅", "🔄", "⏳", "🕒", "🏁")),
+    MarkerGroup("face", "表情", exclusive = true, markers = listOf("😀", "🙂", "😐", "😕", "😟", "😡", "😍", "🤔")),
+    MarkerGroup("arrow", "箭头", exclusive = false, markers = listOf("➡️", "⬆️", "⬇️", "⬅️", "↗️", "↘️", "🚀", "🔁")),
+    MarkerGroup("flag", "旗帜", exclusive = true, markers = listOf("🏳️", "🏴", "🚩", "🎌", "⚑", "⚐", "🔖", "🎏")),
+    MarkerGroup("star", "星标", exclusive = true, markers = listOf("⭐", "🌟", "✨", "💫", "🎯", "🔥", "🏆", "👑")),
+    MarkerGroup("symbol", "符号", exclusive = false, markers = listOf("❓", "💡", "❤️", "📌", "💬", "📝", "🔍", "📎")),
+    MarkerGroup("resource", "资源", exclusive = false, markers = listOf("👤", "👥", "📅", "⏰", "💰", "📁", "🔗", "📍"))
+)
+
+/** Flat list of all 64 marker glyphs in palette order. */
+val MARKER_GLYPHS: List<String> = MARKER_GROUPS.flatMap { it.markers }
+
+fun markerGroupOf(marker: String): MarkerGroup? = MARKER_GROUPS.firstOrNull { marker in it.markers }
+
+/** Localized name for a single marker (used by hover tips and accessibility labels). */
+fun markerDisplayName(marker: String): String {
+    val legacy = LEGACY_MARKER_LABELS[marker]
+    if (legacy != null) return com.hellomind.app.i18n.L(legacy)
+    val group = markerGroupOf(marker) ?: return marker
+    val index = group.markers.indexOf(marker)
+    return "${com.hellomind.app.i18n.L(group.nameKey)} ${index + 1}"
+}

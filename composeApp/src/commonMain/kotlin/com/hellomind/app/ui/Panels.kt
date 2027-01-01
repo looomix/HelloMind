@@ -53,13 +53,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.hellomind.app.model.MARKER_PALETTE
+import com.hellomind.app.model.MARKER_GROUPS
+import com.hellomind.app.model.QuickStyles
 import com.hellomind.app.model.StructureType
 import com.hellomind.app.model.Themes
 import com.hellomind.app.model.Topic
 import com.hellomind.app.model.findParentOf
 import com.hellomind.app.model.flattenVisible
 import com.hellomind.app.model.indexOfChild
+import com.hellomind.app.model.markerDisplayName
 import com.hellomind.app.model.toColor
 import com.hellomind.app.model.toHexColor
 import com.hellomind.app.platform.openUrl
@@ -397,6 +399,7 @@ fun InspectorPanel(
     val scroll = rememberScrollState()
     var structureOpen by remember { mutableStateOf(false) }
     var themeOpen by remember { mutableStateOf(false) }
+    var activeMarkerGroup by remember { mutableStateOf(MARKER_GROUPS.first().id) }
 
     // Selecting another topic should bring the editor fields back into view, but never yank the
     // panel while the user is typing in a note / link field.
@@ -445,6 +448,22 @@ fun InspectorPanel(
             )
             VSpace(8.dp)
 
+            Text(L("快速样式"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            VSpace(4.dp)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                QuickStyles.all.forEach { preset ->
+                    SelectChip(
+                        text = L(preset.nameKey),
+                        selected = false,
+                        onClick = { state.applyQuickStyle(preset.id) }
+                    )
+                }
+            }
+            VSpace(8.dp)
+
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(L("字号"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 HSpace(8.dp)
@@ -480,19 +499,34 @@ fun InspectorPanel(
 
             Text(L("标记"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             VSpace(4.dp)
-            MARKER_PALETTE.chunked(6).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    row.forEach { (emoji, name) ->
-                        HoverTip(L(name), Modifier.weight(1f)) {
-                            SelectChip(
-                                emoji, selected = emoji in sel.markers,
-                                onClick = { state.toggleMarker(emoji) },
-                                modifier = Modifier.fillMaxWidth()
-                            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                MARKER_GROUPS.forEach { group ->
+                    SelectChip(
+                        text = L(group.nameKey),
+                        selected = activeMarkerGroup == group.id,
+                        onClick = { activeMarkerGroup = group.id }
+                    )
+                }
+            }
+            VSpace(6.dp)
+            MARKER_GROUPS.firstOrNull { it.id == activeMarkerGroup }?.let { group ->
+                group.markers.chunked(4).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        row.forEach { emoji ->
+                            HoverTip(markerDisplayName(emoji), Modifier.weight(1f)) {
+                                SelectChip(
+                                    emoji, selected = emoji in sel.markers,
+                                    onClick = { state.toggleMarker(emoji) },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                         }
                     }
+                    VSpace(6.dp)
                 }
-                VSpace(6.dp)
             }
 
             Text(L("标签"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

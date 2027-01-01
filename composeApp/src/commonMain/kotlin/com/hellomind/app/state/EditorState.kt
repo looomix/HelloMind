@@ -12,11 +12,13 @@ import com.hellomind.app.model.Boundary
 import com.hellomind.app.model.Ids
 import com.hellomind.app.model.MindMapDoc
 import com.hellomind.app.model.MindTheme
+import com.hellomind.app.model.QuickStyles
 import com.hellomind.app.model.Sheet
 import com.hellomind.app.model.StructureType
 import com.hellomind.app.model.Summary
 import com.hellomind.app.model.TaskInfo
 import com.hellomind.app.model.Themes
+import com.hellomind.app.model.toHexColor
 import com.hellomind.app.model.Topic
 import com.hellomind.app.model.TopicStyle
 import com.hellomind.app.model.Templates
@@ -30,6 +32,7 @@ import com.hellomind.app.model.findParentOf
 import com.hellomind.app.model.indexOfChild
 import com.hellomind.app.model.insertAfter
 import com.hellomind.app.model.mapAll
+import com.hellomind.app.model.markerGroupOf
 import com.hellomind.app.model.moveBy
 import com.hellomind.app.model.pruneDanglingRelations
 import com.hellomind.app.model.removeById
@@ -84,6 +87,8 @@ class EditorState(
     var language by mutableStateOf(AppLanguage.fromId(storedPrefs?.language ?: systemLanguageId()))
     var lastDir by mutableStateOf(storedPrefs?.lastDir)
     var recentFiles by mutableStateOf(storedPrefs?.recentFiles ?: emptyList())
+    var recentTemplates by mutableStateOf(storedPrefs?.recentTemplates ?: emptyList())
+    var favoriteTemplates by mutableStateOf(storedPrefs?.favoriteTemplates ?: emptyList())
 
     /** Mirrors the editor's narrow-window layout flag so shortcuts and toggles agree with the UI. */
     var narrowWindow by mutableStateOf(false)
@@ -190,9 +195,30 @@ class EditorState(
             chromeTheme = chromeTheme,
             language = language.id,
             lastDir = lastDir,
-            recentFiles = recentFiles
+            recentFiles = recentFiles,
+            recentTemplates = recentTemplates,
+            favoriteTemplates = favoriteTemplates
         )
         runCatching { AppStorage.writePrefs(UiPrefsCodec.encode(p)) }
+    }
+
+    /** Remember a template use (newest first) for the template center's "最近使用" section. */
+    fun noteTemplateUsed(id: String) {
+        if (id.isBlank()) return
+        val next = (listOf(id) + recentTemplates.filterNot { it == id }).take(UiPrefsCodec.MAX_RECENT_TEMPLATES)
+        if (next == recentTemplates) return
+        recentTemplates = next
+        persistPrefs()
+    }
+
+    fun toggleTemplateFavorite(id: String) {
+        if (id.isBlank()) return
+        favoriteTemplates = if (id in favoriteTemplates) {
+            favoriteTemplates.filterNot { it == id }
+        } else {
+            (favoriteTemplates + id).take(UiPrefsCodec.MAX_FAVORITE_TEMPLATES)
+        }
+        persistPrefs()
     }
 
     /** True when the current chrome (home/editor + theme override) should render dark. */
@@ -503,6 +529,7 @@ class EditorState(
         screen = Screen.EDITOR
         showTemplates = false
         fitToken++
+        noteTemplateUsed(t.id)
     }
 
     fun openDoc(name: String, newDoc: MindMapDoc, path: String? = null) {
@@ -720,7 +747,18 @@ class EditorState(
 
     fun toggleMarker(marker: String) {
         updateSelected { t ->
-            t.copy(markers = if (marker in t.markers) t.markers - marker else t.markers + marker)
+            if (marker in t.markers) {
+                t.copy(markers = t.markers - marker)
+            } else {
+                val group = markerGroupOf(marker)
+                // Exclusive groups (priority, progress, face, flag, star) accept one mark at a time.
+                val kept = if (group?.exclusive == true) {
+                    t.markers.filterNot { markerGroupOf(it)?.id == group.id }
+                } else {
+                    t.markers
+                }
+                t.copy(markers = kept + marker)
+            }
         }
     }
 
@@ -786,6 +824,20 @@ class EditorState(
 
     fun setTextColor(hex: String?) {
         updateSelected { t -> t.copy(style = mergeStyle(t.style) { it.copy(textColor = hex) }) }
+    }
+
+    /** Apply one of the six one-tap topic style presets; font size is kept, fill/text color/bold follow the preset. */
+    fun applyQuickStyle(presetId: String) {
+        val preset = QuickStyles.byId(presetId) ?: return
+        val sel = selected ?: return
+        val depth = depthOf(sel.id)
+        val fill = preset.fill(theme, depth).toHexColor()
+        val text = preset.text(theme, depth).toHexColor()
+        updateSelected { t ->
+            t.copy(style = mergeStyle(t.style) {
+                it.copy(fill = fill, textColor = text, bold = preset.bold)
+            })
+        }
     }
 
     fun resetStyle() {

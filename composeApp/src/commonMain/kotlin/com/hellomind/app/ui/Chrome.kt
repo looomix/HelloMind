@@ -90,6 +90,9 @@ object Brand {
     val Soft = Color(0xFFEFEDFB)
     val Teal = Color(0xFF14B8A6)
     val Amber = Color(0xFFF59E0B)
+    val Ember = Color(0xFFF2422A)
+    val Tangerine = Color(0xFFFF8A2B)
+    val Peach = Color(0xFFFFD3B8)
 
     val DarkBg = Color(0xFF0E1120)
     val DarkSurface = Color(0xFF171B2E)
@@ -130,46 +133,49 @@ fun HelloMindTheme(dark: Boolean, content: @Composable () -> Unit) {
 fun LogoMark(modifier: Modifier = Modifier, size: Dp = 36.dp) {
     Canvas(modifier.size(size)) {
         val s = this.size.minDimension
+        val corner = CornerRadius(0.235f * s, 0.235f * s)
         drawRoundRect(
             brush = Brush.linearGradient(
-                colors = listOf(Color(0xFF4F46E5), Color(0xFF7C3AED), Color(0xFF8B5CF6)),
+                colors = listOf(Color(0xFFFF9A4D), Color(0xFFFF5E2B), Color(0xFFE8371A)),
                 start = Offset(0f, 0f), end = Offset(s, s)
             ),
-            size = Size(s, s), cornerRadius = CornerRadius(0.24f * s, 0.24f * s)
+            size = Size(s, s), cornerRadius = corner
         )
         drawRoundRect(
-            color = Color.White.copy(alpha = 0.13f),
-            topLeft = Offset(0.08f * s, 0.04f * s), size = Size(0.84f * s, 0.34f * s),
-            cornerRadius = CornerRadius(0.17f * s, 0.17f * s)
+            brush = Brush.radialGradient(
+                colors = listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.05f), Color.Transparent),
+                center = Offset(0.24f * s, 0.12f * s), radius = 0.85f * s
+            ),
+            size = Size(s, s), cornerRadius = corner
         )
-        val cx = 0.50f * s
-        val cy = 0.49f * s
-        val sw = 0.075f * s
-        drawCircle(Color.White, radius = 0.285f * s, center = Offset(cx, cy), style = Stroke(sw))
-        val tail = Path().apply {
-            moveTo(0.265f * s, 0.715f * s)
-            lineTo(0.19f * s, 0.885f * s)
-            lineTo(0.375f * s, 0.805f * s)
+        val stroke = 0.082f * s
+        val branchStroke = stroke * 0.72f
+        val white = Color.White
+        val round = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+        // H stem + crossbar on the left, M peaks on the right: one continuous "HM" ligature.
+        drawPath(Path().apply {
+            moveTo(0.31f * s, 0.36f * s)
+            lineTo(0.31f * s, 0.74f * s)
+        }, white, style = round)
+        drawLine(white, Offset(0.31f * s, 0.58f * s), Offset(0.47f * s, 0.58f * s), stroke, StrokeCap.Round)
+        drawPath(Path().apply {
+            moveTo(0.47f * s, 0.74f * s)
+            lineTo(0.47f * s, 0.37f * s)
+            lineTo(0.585f * s, 0.57f * s)
+            lineTo(0.70f * s, 0.37f * s)
+            lineTo(0.70f * s, 0.74f * s)
+        }, white, style = round)
+
+        // Mind-map branch nodes on the outer terminals.
+        drawLine(white, Offset(0.31f * s, 0.48f * s), Offset(0.21f * s, 0.48f * s), branchStroke, StrokeCap.Round)
+        drawLine(white, Offset(0.70f * s, 0.60f * s), Offset(0.80f * s, 0.60f * s), branchStroke, StrokeCap.Round)
+        drawLine(white, Offset(0.47f * s, 0.37f * s), Offset(0.40f * s, 0.28f * s), branchStroke, StrokeCap.Round)
+        drawLine(white, Offset(0.70f * s, 0.37f * s), Offset(0.76f * s, 0.28f * s), branchStroke, StrokeCap.Round)
+        val nodeRadius = 0.044f * s
+        for ((x, y) in listOf(0.195f to 0.48f, 0.815f to 0.60f, 0.385f to 0.27f, 0.775f to 0.27f)) {
+            drawCircle(white, nodeRadius, Offset(x * s, y * s))
         }
-        drawPath(tail, Color.White, style = Stroke(sw, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        val hub = Offset(0.50f * s, 0.52f * s)
-        val ul = Offset(0.39f * s, 0.355f * s)
-        val ur = Offset(0.61f * s, 0.355f * s)
-        val dl = Offset(0.39f * s, 0.675f * s)
-        val dr = Offset(0.61f * s, 0.675f * s)
-        val lw = 0.046f * s
-        drawLine(Color.White, hub, ul, lw, StrokeCap.Round)
-        drawLine(Color.White, hub, ur, lw, StrokeCap.Round)
-        drawLine(Color.White, Offset(0.48f * s, 0.535f * s), dl, lw, StrokeCap.Round)
-        drawLine(Color.White, Offset(0.52f * s, 0.535f * s), dr, lw, StrokeCap.Round)
-        drawCircle(Brand.Coral, 0.058f * s, ul)
-        drawCircle(Brand.Coral, 0.058f * s, ur)
-        drawCircle(Color.White, 0.058f * s, dl)
-        drawCircle(Color.White, 0.058f * s, dr)
-        drawCircle(Brand.Coral, 0.025f * s, dl)
-        drawCircle(Brand.Coral, 0.025f * s, dr)
-        drawCircle(Color.White, 0.052f * s, hub)
-        drawCircle(Color(0xFFC7C2F5), 0.022f * s, hub)
     }
 }
 
@@ -178,11 +184,11 @@ fun Wordmark(size: TextUnit = 20.sp, light: Boolean = false, modifier: Modifier 
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Text(
             "Hello", fontSize = size, fontWeight = FontWeight.Bold,
-            color = if (light) Color.White else Brand.Indigo, letterSpacing = (-0.4).sp
+            color = if (light) Color.White else Brand.Ember, letterSpacing = (-0.4).sp
         )
         Text(
             "Mind", fontSize = size, fontWeight = FontWeight.ExtraBold,
-            color = if (light) Color(0xFFC4B5FD) else Brand.Violet, letterSpacing = (-0.4).sp
+            color = if (light) Brand.Peach else Brand.Tangerine, letterSpacing = (-0.4).sp
         )
     }
 }

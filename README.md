@@ -2,9 +2,9 @@
   <img src="docs/banner.png" alt="HelloMind banner" width="860" />
   <br/>
   <br/>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-5B4BE8" alt="License: Apache-2.0" /></a>
-  <img src="https://img.shields.io/badge/platform-Windows%20%C2%B7%20Android%20%C2%B7%20macOS%20%C2%B7%20Linux-8B5CF6" alt="Platforms" />
-  <img src="https://img.shields.io/badge/Kotlin%20Multiplatform-2.5.0-FF7A59" alt="Kotlin Multiplatform" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-F2422A" alt="License: Apache-2.0" /></a>
+  <img src="https://img.shields.io/badge/platform-Windows%20%C2%B7%20Android%20%C2%B7%20macOS%20%C2%B7%20Linux-FF8A2B" alt="Platforms" />
+  <img src="https://img.shields.io/badge/Kotlin%20Multiplatform-2.5.0-FF5E2B" alt="Kotlin Multiplatform" />
   <img src="https://img.shields.io/badge/Compose%20Multiplatform-1.11.1-14B8A6" alt="Compose Multiplatform" />
 </div>
 
@@ -20,7 +20,7 @@
 | :---: | :---: |
 | ![首页](docs/screens/home.png) | ![编辑器](docs/screens/editor.png) |
 
-| 模板中心（13 套内置模板） | 更多结构（时间轴 / 鱼骨图 / 树形表格 等） |
+| 模板中心（55 套内置模板） | 更多结构（时间轴 / 鱼骨图 / 树形表格 等） |
 | :---: | :---: |
 | ![模板中心](docs/screens/templates.png) | ![其他结构](docs/screens/structures.png) |
 
@@ -42,8 +42,8 @@
 
 ### 二、视觉与主题
 
-- **10 套内置主题**：极光、海洋、森林、落日、樱语、糖果、纸墨、极简、午夜、霓虹（含 2 套深色主题，工具栏自动切换深色外观）。
-- 节点可自定义：字号、加粗、文字色、填充色，或一键"恢复默认样式"。
+- **24 套内置主题**：极光、海洋、森林、落日、樱语、糖果、纸墨、极简、午夜、霓虹、星河、薄荷、摩卡、晨雾、柠檬、珊瑚、深海、苔藓、书卷、复古、紫罗兰、极昼、石墨、晨曦（含 5 套深色主题，工具栏自动切换深色外观）。
+- **6 组快速样式**：主题强调、柔和底色、暖色卡片、冷色卡片、极简留白、重点警示；节点仍可自定义字号、加粗、文字色、填充色，或一键"恢复默认样式"。
 
 ### 三、编辑能力
 
@@ -54,17 +54,19 @@
 - **搜索**：`Ctrl+F` 聚焦并全选搜索框，输入即高亮命中，框内显示命中数（跳转后显示「当前 / 总数」），`Enter` / `Shift+Enter` 或 `F3` / `Shift+F3` 上下跳转并平滑居中，`Esc` 先清空搜索、再取消选择或退出专注模式。
 - **标题区保存状态**：未保存显示可点击的红色「● 未保存」胶囊（等价于 `Ctrl+S`），保存后显示「已保存 HH:mm」；悬停标题可看到目标文件名与保存快捷键提示。删除主题、移除标签等操作后的提示条直接提供「撤销」动作。
 - **撤销 / 重做**（120 步历史，输入类操作自动合并）。
-- 主题附加信息：**备注、标签、12 种标记表情、超链接、任务（进度条 + 优先级）、折叠 / 展开、上移 / 下移**。
+- 主题附加信息：**备注、标签、64 种标记表情（优先级 / 进度 / 表情 / 箭头 / 旗帜 / 星标 / 符号 / 资源 8 组，互斥组自动替换）、超链接、任务（进度条 + 优先级）、折叠 / 展开、上移 / 下移**。
 - **外框（Boundary）** 与 **概要（Summary）**：为所选主题添加/移除外框，或为其子主题生成概括区域。
 - **联系线（Relationship）**：渲染并保留 `.hmm` / `.xmind` 文件中已有的主题关联连线（含标签），保存与导出时一并写出。
 - 自动适配画布、鼠标滚轮直接缩放（以指针为中心，`Ctrl+滚轮` 同样可用；`Shift+滚轮` 水平平移；触控板双指滑动平移、双指捏合缩放；拖拽平移时显示手型光标）；缩放条与快捷按钮在鼠标静止后仅轻微淡出，移动即恢复，缩放到达上下限后按钮禁用并提示；缩放比例可展开 50%–200% 预设，并支持一键 100% / 适应画布 / 适应选中分支；右上角小地图支持点击或拖动快速定位；中键拖拽平移，右键空白处拖拽框选区域缩放，鼠标侧键、`Alt+←/→` 或缩放条上的 `←` / `→` 按钮可在视图历史中后退 / 前进；右键菜单会自动避免超出窗口，中心主题等不可执行操作会说明原因；底栏会显示「回到导图」以找回移出视野的导图。
 - **快捷操作增强**：按 `?` 或 `F1` 打开快捷键与鼠标手势面板；工具栏按「历史 / 文件 / 面板 / 其他」分组并带图标与更醒目的悬停态；首页显示「最近打开」卡片并记住上次使用的目录；可将 `.hmm` / `.xmind` / `.md` / `.opml` / `.mm` 文件直接拖进桌面窗口打开；`Ctrl+Shift+D` 或顶栏按钮可快速切换浅色 / 深色界面（默认跟随导图主题，偏好会被记住）。
 - **导出菜单**按「图片 / 文档 / 思维导图」分组，标记上次使用的格式；`Ctrl+Shift+E` 可直接重复上次导出。
-- **模板、对话框与异常恢复**：模板卡片悬停放大预览，双击或点击「使用此模板」才会应用；重命名、未保存确认、崩溃恢复弹窗支持自动聚焦与 `Enter` / `Esc` 键盘操作，恢复弹窗点击外部或按 `Esc` 不会丢弃内容。损坏的崩溃快照或偏好文件会隔离为 `.corrupt-时间戳` 备份，不会反复阻塞启动；导入失败时保留当前导图，保存继续使用临时文件原子替换。
+- **模板、对话框与异常恢复**：模板卡片悬停放大预览，双击或点击「使用此模板」才会应用；模板中心 2.0 支持左侧分类与最近使用 / 收藏计数、关键字搜索、示例 / 空白筛选、收藏心形按钮、实时预览与空结果一键重置，首页展示 6 套精选模板；收藏与最近使用仅保存在本机。重命名、未保存确认、崩溃恢复弹窗支持自动聚焦与 `Enter` / `Esc` 键盘操作，恢复弹窗点击外部或按 `Esc` 不会丢弃内容。损坏的崩溃快照或偏好文件会隔离为 `.corrupt-时间戳` 备份，不会反复阻塞启动；导入失败时保留当前导图，保存继续使用临时文件原子替换。
 
-### 四、模板（13 套）
+### 四、模板（55 套）
 
-`欢迎使用 HelloMind`（入门）· `会议纪要` · `项目计划` · `读书笔记` · `SWOT 分析` · `头脑风暴` · `学习计划` · `旅行规划` · `季度 OKR` · `周计划` · `鱼骨图分析` · `产品架构拆解` · `方案决策`
+- **47 套示例模板**：覆盖入门、学习、工作、分析、生活、创意、知识管理七大分类 —— 既有会议纪要、项目计划、读书笔记、SWOT、头脑风暴、学习计划、旅行规划、季度 OKR、周计划、鱼骨图、产品架构拆解、方案决策与欢迎导图，也新增康奈尔笔记、考试复习、错题分析、论文提纲、周报月报、项目复盘、需求评审、发布检查单、述职报告、招聘面试、工作交接、5W2H、六顶思考帽、波特五力、风险矩阵、用户旅程、月度计划、搬家清单、购物清单、健身计划、习惯打卡、菜谱、故事大纲、人物设定、世界观、产品创意、活动策划、个人知识库、主题阅读、术语卡、学习路径、问题解决与决策记录。
+- **8 套结构空白模板**：思维导图、逻辑图（右 / 左）、组织架构图、树型表格、时间轴、鱼骨图、括号图，每套带 3 个可直接填写的分支，并按该结构自动适配布局。
+- 模板信息全部使用本地语义化文案并支持 10 种语言实时切换，不包含任何第三方专有素材。
 
 ### 五、文件格式与互操作
 
@@ -87,7 +89,7 @@
 - **完全离线**：Android 端不声明 `INTERNET` 权限，桌面端不发起任何网络请求。
 - **10 种界面语言**：简体中文、繁體中文、English、한국어、日本語、Русский、Deutsch、Français、Español、العربية；首次启动跟随系统语言，首页顶栏「语言」或在编辑器「更多 → 切换语言…」里可随时切换并即时生效，选择会被记住。Windows 安装包启动后先选择语言再进入安装向导，并把所选语言同步给 HelloMind；安装/卸载向导文案随语言切换。
 - **自研渲染**：基于 Compose Canvas 直接绘制节点、曲线、点阵背景、外框、概要、联系线，同一套绘制代码复用于画布、模板缩略图与图片 / PDF 导出。
-- **LOGO 与品牌**：靛蓝 → 紫渐变圆角图标内嵌对话气泡与 H 型节点连线，珊瑚橙作为点睛色；README 横幅、应用图标、应用内标识与窗口图标均由同一份母版生成。
+- **LOGO 与品牌**：暖橙 → 珊瑚红渐变圆角图标内嵌原创 HM 字母组合（H 横梁与 M 双峰融合为思维导图分叉，末端带节点圆点），字标 `HelloMind` 采用珊瑚红 → 橙色渐变；README 横幅、Android / Windows 应用图标、安装器图标、应用内标识与 `docs/logo.svg` 均由同一品牌视觉体系生成。
 
 ## 下载与安装
 
@@ -95,7 +97,7 @@
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| Windows 10/11 x64 | `HelloMind-Setup-<version>-win-x64.exe` | 与 HelloMind 界面同源的全新安装/卸载向导（浅色纸感背景、靛蓝 → 紫 → 珊瑚品牌色）：可自选目录、开始菜单与桌面快捷方式，登记到系统「设置 → 应用」；安装时自动将 `.hmm` / `.hmind` / `.xmind` / `.md` / `.markdown` / `.txt` / `.opml` / `.mm` / `.json` 设为 HelloMind 默认打开方式（`HKCU`，无需管理员权限），可覆盖升级，并会自动迁移 0.1.0 / 0.1.1 旧版 MSI 安装 |
+| Windows 10/11 x64 | `HelloMind-Setup-<version>-win-x64.exe` | 与 HelloMind 界面同源的全新安装/卸载向导（浅色纸感背景、暖橙 → 珊瑚红品牌色）：可自选目录、开始菜单与桌面快捷方式，登记到系统「设置 → 应用」；安装时自动将 `.hmm` / `.hmind` / `.xmind` / `.md` / `.markdown` / `.txt` / `.opml` / `.mm` / `.json` 设为 HelloMind 默认打开方式（`HKCU`，无需管理员权限），可覆盖升级，并会自动迁移 0.1.0 / 0.1.1 旧版 MSI 安装 |
 | Windows 10/11 x64 | `HelloMind-Windows-x64.zip` | 免安装绿色版，解压后运行 `HelloMind.exe` |
 | Android 8.0+（API 26+） | `HelloMind-android-release.apk` | 正式版 APK |
 | Android 8.0+（API 26+） | `HelloMind-android-debug.apk` | 调试版 APK |
@@ -197,8 +199,8 @@ HelloMind/
 │       │   ├── App.kt                    # 应用入口、导出分发、文件门接线
 │       │   ├── model/
 │       │   │   ├── Model.kt              # 数据模型与树操作（不可变树）
-│       │   │   ├── Theme.kt              # 10 套主题
-│       │   │   └── Templates.kt          # 13 套内置模板
+│       │   │   ├── Theme.kt              # 24 套主题与 6 组快速样式
+│       │   │   └── Templates.kt          # 55 套内置模板（47 示例 + 8 结构空白）
 │       │   ├── layout/Layout.kt          # 自研布局引擎（8 种结构）
 │       │   ├── render/Renderer.kt        # Canvas 渲染器（画布 / 缩略图）
 │       │   ├── io/
@@ -242,7 +244,7 @@ meta.json       # 应用名（app）、格式版本（format）、首张画布�
 ## 路线图
 
 - [x] Windows 桌面端 + Android 端同源（v0.1.0）
-- [x] 8 种结构、10 套主题、13 套模板
+- [x] 8 种结构、24 套主题、55 套模板、6 组快速样式、64 个分组标记
 - [x] `.xmind` 双向互操作、`.hmm` 自有格式
 - [x] PNG / JPEG / SVG / PDF / Markdown / OPML / FreeMind 导出
 - [x] 笔记 / 标签 / 标记 / 任务 / 外框 / 概要 / 联系线 / 搜索 / 大纲
@@ -275,8 +277,8 @@ meta.json       # 应用名（app）、格式版本（format）、首张画布�
 **HelloMind** is an open-source, free and fully offline mind-mapping app for **Windows and Android**, written in Kotlin with **Compose Multiplatform** (single codebase). The layout engine, renderer and all file codecs are original and self-contained.
 
 - **8 layouts**: mind map, logic chart (right/left), org chart, tree table, timeline, fishbone, brace map
-- **10 themes**, **13 built-in templates**, dark themes included
-- **Editing**: notes, labels, 12 emoji markers, hyperlinks, tasks (progress + priority), collapse, reorder, boundaries, summaries, relationships, collapsible & resizable outline/inspector panels (remembered between launches, `Alt+1`/`Alt+2`/`F9`), right-click context menu, live search (`Ctrl+F`, `Enter`/`Shift+Enter`/`F3`), undoable delete/label toasts, unlimited undo/redo
+- **24 themes**, **55 built-in templates** (47 examples + 8 structure starters), **6 quick styles** and **64 markers in 8 groups** with searchable categories, favorites and recent history in Template Center 2.0
+- **Editing**: notes, labels, 64 emoji markers, hyperlinks, tasks (progress + priority), collapse, reorder, boundaries, summaries, relationships, collapsible & resizable outline/inspector panels (remembered between launches, `Alt+1`/`Alt+2`/`F9`), right-click context menu, live search (`Ctrl+F`, `Enter`/`Shift+Enter`/`F3`), undoable delete/label toasts, unlimited undo/redo
 - **Navigation**: wheel pans the canvas, `Ctrl`+wheel (or trackpad pinch) zooms, `Ctrl+=`/`-`/`0`/`1` zoom shortcuts, `F` centres the selected topic, double-click on blank canvas deselects, hover tooltips throughout
 - **Interop**: open & save `.hmm` (ZIP with `document.json` + `meta.json`); import & export `.xmind` (XMind 2020+ `content.json`); import & export Markdown, OPML, FreeMind `.mm`; export PNG, JPEG, SVG, PDF
 - **10 UI languages**: 简体中文, 繁體中文, English, 한국어, 日本語, Русский, Deutsch, Français, Español, العربية. The app follows the system language on first launch and can switch instantly from the home header **Language** button or **More → Switch Language…** in the editor; the choice is remembered. The Windows installer starts with a language picker, localizes the whole setup/uninstall wizard, and syncs the selected language to HelloMind.

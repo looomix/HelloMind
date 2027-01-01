@@ -3,7 +3,7 @@ package com.hellomind.app.io
 import com.hellomind.app.i18n.L
 
 import com.hellomind.app.model.Ids
-import com.hellomind.app.model.MARKER_PALETTE
+import com.hellomind.app.model.MARKER_GLYPHS
 import com.hellomind.app.model.MindMapDoc
 import com.hellomind.app.model.Relationship
 import com.hellomind.app.model.Sheet
@@ -37,41 +37,38 @@ object XmindCodec {
 
     // ------------------------------------------------------------------ markers
 
-    private val emojiToMarker: Map<String, String> = mapOf(
-        "⭐" to "star-yellow",
-        "🔥" to "flag-orange",
-        "✅" to "task-done",
-        "❗" to "priority-1",
-        "❓" to "symbol-question",
-        "💡" to "smiley-smile",
-        "🚀" to "flag-green",
-        "🎯" to "flag-red",
-        "⚠️" to "priority-2",
-        "❤️" to "heart-red",
-        "📌" to "pin",
-        "⏰" to "task-oct"
-    )
+    /**
+     * Stable XMind markerId for every glyph in MARKER_GROUPS, in palette order.
+     * The first 12 legacy ids keep their historical meaning for older .xmind files;
+     * glyphs without a standard XMind id use a private "hm-…" id so export → import is lossless.
+     */
+    private val xmindMarkerPairs: List<Pair<String, String>> = run {
+        val ids = listOf(
+            // priority
+            "priority-1", "priority-2", "priority-3", "priority-4", "priority-5", "priority-6", "priority-7", "priority-8",
+            // progress
+            "task-start", "task-quarter", "task-half", "task-done", "task-pause", "task-3quar", "task-5oct", "task-7oct",
+            // face
+            "hm-face-1", "hm-face-2", "hm-face-3", "hm-face-4", "hm-face-5", "hm-face-6", "hm-face-7", "hm-face-8",
+            // arrow
+            "arrow-right", "arrow-up", "arrow-down", "arrow-left", "hm-arrow-ne", "hm-arrow-se", "flag-green", "hm-arrow-repeat",
+            // flag
+            "flag-white", "flag-black", "flag-red-2", "hm-flag-crossed", "hm-flag-blue", "hm-flag-purple", "hm-flag-bookmark", "hm-flag-carp",
+            // star
+            "star-yellow", "star-orange", "star-green", "star-blue", "flag-red", "flag-orange", "star-purple", "hm-star-crown",
+            // symbol
+            "symbol-question", "smiley-smile", "heart-red", "pin", "hm-symbol-chat", "hm-symbol-note", "hm-symbol-search", "hm-symbol-attach",
+            // resource
+            "people-red", "people-blue", "hm-res-calendar", "task-oct", "hm-res-money", "hm-res-folder", "hm-res-link", "hm-res-place"
+        )
+        val glyphs = MARKER_GLYPHS
+        require(glyphs.size == ids.size) { "marker palette and XMind id table diverged" }
+        glyphs.zip(ids)
+    }
 
-    private val markerToEmoji: Map<String, String> = mapOf(
-        "star-yellow" to "⭐",
-        "star-red" to "⭐",
-        "flag-orange" to "🔥",
-        "task-done" to "✅",
-        "task-start" to "⏰",
-        "task-oct" to "⏰",
-        "priority-1" to "❗",
-        "priority-2" to "⚠️",
-        "priority-3" to "❗",
-        "priority-4" to "❗",
-        "priority-5" to "❗",
-        "symbol-question" to "❓",
-        "symbol-exclaim" to "❗",
-        "smiley-smile" to "💡",
-        "flag-green" to "🚀",
-        "flag-red" to "🎯",
-        "heart-red" to "❤️",
-        "pin" to "📌"
-    )
+    private val emojiToMarker: Map<String, String> = xmindMarkerPairs.toMap()
+
+    private val markerToEmoji: Map<String, String> = xmindMarkerPairs.associate { (glyph, id) -> id to glyph }
 
     // ------------------------------------------------------------------ structure
 
@@ -265,7 +262,7 @@ object XmindCodec {
         val markers = ((o["markers"] as? JsonArray)?.mapNotNull { m ->
             val mid = (m as? JsonObject)?.str("markerId")
             mid?.let { markerToEmoji[it] ?: markerFallback(it) }
-        } ?: emptyList()).filter { e -> MARKER_PALETTE.any { it.first == e } }.distinct()
+        } ?: emptyList()).distinct()
         val href = o.str("href") ?: ""
         val style = parseStyle(o["style"] as? JsonObject)
         val task = (o["hm:task"] as? JsonObject)?.let { t ->

@@ -182,7 +182,7 @@ fun HomeScreen(
                 VSpace(12.dp)
                 val features = listOf(
                     Triple(L("8 种结构"), L("思维导图、逻辑图、组织架构、树形表格、时间轴、鱼骨图、括号图……一键切换"), Brand.Indigo),
-                    Triple(L("10 套主题"), L("从极光到午夜霓虹，一键换肤，配色克制、层次分明"), Brand.Violet),
+                    Triple(L("{0} 套主题", Themes.all.size), L("从极光到星河，一键换肤，配色克制、层次分明"), Brand.Violet),
                     Triple(L("{0} 套模板", Templates.all.size), L("会议纪要、项目计划、读书笔记、SWOT、OKR、复盘……开箱即用"), Brand.Coral),
                     Triple(L("与 XMind 互通"), L("支持导入与导出 .xmind，以及 Markdown、OPML、FreeMind、PNG / JPEG / SVG / PDF"), Brand.Teal)
                 )
@@ -211,16 +211,16 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text(L("内置模板"), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                    Text(L("悬停预览，双击卡片或点击「使用此模板」开始创作"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(L("精选模板"), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Text(L("按分类、关键词和空白/示例筛选，双击卡片或点击「使用此模板」开始创作"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 ToolButton(L("查看全部 {0} 套 →", Templates.all.size), onClick = { state.showTemplates = true }, accent = Brand.Indigo)
             }
             VSpace(12.dp)
-            // Render the first couple of rows eagerly and the rest in a lazy grid to keep the
-            // first frame light.
+            // Show a small curated set on the home page; the full catalog lives in the template
+            // center (55 templates × 10 languages would be wasteful to lay out eagerly here).
             Column(Modifier.fillMaxWidth().padding(horizontal = hPad)) {
-                Templates.all.chunked(gridCols).forEach { row ->
+                Templates.featured.chunked(gridCols).forEach { row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         row.forEach { t: TemplateInfo ->
                             TemplateCard(t, modifier = Modifier.weight(1f), onApply = { onTemplate(t) })
@@ -351,7 +351,7 @@ private fun HeroText(state: EditorState, onNew: () -> Unit, onOpen: () -> Unit, 
         )
         VSpace(12.dp)
         Text(
-            L("HelloMind 是一款免费、完全离线的思维导图软件。\n自研布局与渲染引擎，支持 8 种结构、10 套主题、{0} 套模板，可与 XMind、Markdown、OPML、FreeMind 文件自由互通。", Templates.all.size),
+            L("HelloMind 是一款免费、完全离线的思维导图软件。\n自研布局与渲染引擎，支持 8 种结构、{1} 套主题、{0} 套模板，可与 XMind、Markdown、OPML、FreeMind 文件自由互通。", Templates.all.size, Themes.all.size),
             fontSize = 13.5.sp, lineHeight = 22.sp, color = Color.White.copy(alpha = 0.86f)
         )
         VSpace(22.dp)
@@ -385,7 +385,7 @@ private fun HeroText(state: EditorState, onNew: () -> Unit, onOpen: () -> Unit, 
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            listOf(L("8 种结构"), L("10 套主题"), L("{0} 套模板", Templates.all.size), L(".xmind 导入导出")).forEach { s ->
+            listOf(L("8 种结构"), L("{0} 套主题", Themes.all.size), L("{0} 套模板", Templates.all.size), L(".xmind 导入导出")).forEach { s ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Dot(Color.White.copy(alpha = 0.7f), 4.dp)
                     HSpace(5.dp)
@@ -398,9 +398,8 @@ private fun HeroText(state: EditorState, onNew: () -> Unit, onOpen: () -> Unit, 
 
 @Composable
 private fun HeroPreview(modifier: Modifier = Modifier) {
-    val sheet = remember(I18n.current) { Templates.showcase() }
     val layout = remember(I18n.current) { TemplatePreviewCache.showcaseLayout }
-    val theme = remember { Themes.byId(sheet.themeId) }
+    val theme = remember { Themes.byId(Templates.byId("welcome")?.themeId ?: "aurora") }
     val measurer = rememberTextMeasurer()
     Box(
         modifier.clip(RoundedCornerShape(20.dp))

@@ -1,32 +1,38 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="660" height="140" viewBox="0 0 660 140" role="img" aria-label="HelloMind">
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="160" viewBox="0 0 760 160" role="img" aria-label="HelloMind">
   <defs>
-    <linearGradient id="hmGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#4F46E5"/>
-      <stop offset="0.55" stop-color="#7C3AED"/>
-      <stop offset="1" stop-color="#8B5CF6"/>
+    <linearGradient id="hmBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FF9A4D"/>
+      <stop offset="0.52" stop-color="#FF5E2B"/>
+      <stop offset="1" stop-color="#E8371A"/>
+    </linearGradient>
+    <radialGradient id="hmSheen" cx="0.24" cy="0.12" r="0.72">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.46"/>
+      <stop offset="0.55" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="hmWord" x1="0" y1="0" x2="1" y2="0.4">
+      <stop offset="0" stop-color="#F2422A"/>
+      <stop offset="1" stop-color="#FF8A2B"/>
     </linearGradient>
   </defs>
   <g transform="translate(10 10)">
-    <rect width="120" height="120" rx="28.8" fill="url(#hmGrad)"/>
-    <rect x="9.6" y="4.8" width="100.8" height="40.8" rx="20.4" fill="#FFFFFF" fill-opacity="0.13"/>
-    <circle cx="60" cy="58.8" r="34.2" fill="none" stroke="#FFFFFF" stroke-width="9"/>
-    <path d="M31.8 85.8 L22.8 106.2 L45 96.6" fill="none" stroke="#FFFFFF" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
-    <g stroke="#FFFFFF" stroke-width="5.5" stroke-linecap="round" fill="none">
-      <line x1="60" y1="62.4" x2="46.8" y2="42.6"/>
-      <line x1="60" y1="62.4" x2="73.2" y2="42.6"/>
-      <line x1="57.6" y1="64.2" x2="46.8" y2="81"/>
-      <line x1="62.4" y1="64.2" x2="73.2" y2="81"/>
+    <rect width="140" height="140" rx="33" fill="url(#hmBg)"/>
+    <rect width="140" height="140" rx="33" fill="url(#hmSheen)"/>
+    <g fill="none" stroke="#FFFFFF" stroke-width="11.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M43.4 50.4 V103.6"/>
+      <path d="M43.4 81.2 H65.8"/>
+      <path d="M65.8 103.6 V51.8 L81.9 79.8 L98 51.8 V103.6"/>
+      <path d="M43.4 67.2 H29.4"/>
+      <path d="M98 84 H112"/>
+      <path d="M65.8 51.8 L56 39.2"/>
+      <path d="M98 51.8 L106.4 39.2"/>
     </g>
-    <circle cx="46.8" cy="42.6" r="6.96" fill="#FF7A59"/>
-    <circle cx="73.2" cy="42.6" r="6.96" fill="#FF7A59"/>
-    <circle cx="46.8" cy="81" r="6.96" fill="#FFFFFF"/>
-    <circle cx="73.2" cy="81" r="6.96" fill="#FFFFFF"/>
-    <circle cx="46.8" cy="81" r="3" fill="#FF7A59"/>
-    <circle cx="73.2" cy="81" r="3" fill="#FF7A59"/>
-    <circle cx="60" cy="62.4" r="6.24" fill="#FFFFFF"/>
-    <circle cx="60" cy="62.4" r="2.64" fill="#C7C2F5"/>
+    <g fill="#FFFFFF">
+      <circle cx="27.3" cy="67.2" r="6.2"/>
+      <circle cx="114.1" cy="84" r="6.2"/>
+      <circle cx="53.9" cy="37.8" r="6.2"/>
+      <circle cx="108.5" cy="37.8" r="6.2"/>
+    </g>
   </g>
-  <text x="152" y="96" font-family="'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="80" font-weight="800" letter-spacing="-2">
-    <tspan fill="#4F46E5">Hello</tspan><tspan fill="#8B5CF6">Mind</tspan>
-  </text>
+  <text x="178" y="101" font-family="'Segoe UI', 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="84" font-weight="800" letter-spacing="-2" fill="url(#hmWord)">HelloMind</text>
 </svg>

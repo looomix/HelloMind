@@ -27,7 +27,9 @@ data class UiPrefs(
     val chromeTheme: String? = null,
     val language: String? = null,
     val lastDir: String? = null,
-    val recentFiles: List<RecentFile>? = null
+    val recentFiles: List<RecentFile>? = null,
+    val recentTemplates: List<String>? = null,
+    val favoriteTemplates: List<String>? = null
 )
 
 object UiPrefsCodec {
@@ -59,8 +61,19 @@ object UiPrefsCodec {
                 .take(MAX_RECENT)
                 .map { it.copy(title = it.title.take(260), openedAt = it.openedAt.coerceAtLeast(0L)) }
                 .toList()
-        }
+        },
+        recentTemplates = sanitizeTemplateIds(p.recentTemplates, MAX_RECENT_TEMPLATES),
+        favoriteTemplates = sanitizeTemplateIds(p.favoriteTemplates, MAX_FAVORITE_TEMPLATES)
     )
 
+    private fun sanitizeTemplateIds(ids: List<String>?, limit: Int): List<String>? = ids?.asSequence()
+        ?.map { it.trim() }
+        ?.filter { it.isNotEmpty() && it.length <= 80 }
+        ?.distinct()
+        ?.take(limit)
+        ?.toList()
+
     const val MAX_RECENT = 8
+    const val MAX_RECENT_TEMPLATES = 8
+    const val MAX_FAVORITE_TEMPLATES = 200
 }

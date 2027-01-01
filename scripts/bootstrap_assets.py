@@ -14,7 +14,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # target path (relative to repo root) -> public source URL
 ASSETS = {
-    "design/icon_master.png": "https://aka.doubaocdn.com/s/FmlmsUSVEX",
+    "design/icon_master.png": "https://aka.doubaocdn.com/s/9PEN5aiAfM",
     "docs/screens/home.png": "https://aka.doubaocdn.com/s/iaNBB5NeTI",
     "docs/screens/editor.png": "https://aka.doubaocdn.com/s/L5pFfV3qCG",
     "docs/screens/templates.png": "https://aka.doubaocdn.com/s/qUmIdHMmls",

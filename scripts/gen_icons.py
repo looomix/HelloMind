@@ -9,6 +9,7 @@ Input (first that exists):
 Outputs:
   composeApp/src/androidMain/res/mipmap-*/ic_launcher.png (+ ic_launcher_round.png)
   composeApp/src/desktopMain/resources/icon.png, icon.ico
+  setup/HelloMind.Setup/Assets/app.png, app.ico
   docs/icon.png, docs/banner.png
 
 Usage:  python scripts/gen_icons.py
@@ -16,43 +17,103 @@ Usage:  python scripts/gen_icons.py
 import base64
 import io
 import os
+import shutil
 import sys
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
+# Brand palette shared with the in-app LogoMark and docs/logo.svg.
+FLAME_TOP = (255, 145, 70)
+FLAME_MID = (255, 94, 43)
+FLAME_BOTTOM = (232, 55, 26)
+
+
+def lerp(a, b, t):
+    return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
+
+
+def brand_gradient(size_w: int, size_h: int) -> Image.Image:
+    """Warm orange-red gradient (XMind-like palette, HelloMind mark)."""
+    grad = Image.new("RGB", (1, max(size_w, size_h)))
+    n = grad.height
+    for y in range(n):
+        t = y / max(1, n - 1)
+        if t <= 0.5:
+            color = lerp(FLAME_TOP, FLAME_MID, t * 2)
+        else:
+            color = lerp(FLAME_MID, FLAME_BOTTOM, (t - 0.5) * 2)
+        grad.putpixel((0, y), color)
+    return grad.resize((size_w, size_h), Image.BICUBIC)
+
+
+def stroke_round(draw: ImageDraw.ImageDraw, points, width: int, fill):
+    """Polyline with round caps and round joins."""
+    draw.line(points, fill=fill, width=width, joint="curve")
+    r = width // 2
+    for x, y in points:
+        draw.ellipse((x - r, y - r, x + r, y + r), fill=fill)
+
 
 def procedural_master() -> Image.Image:
     """Fallback brand mark drawn with Pillow, used only when no master PNG/b64 exists."""
     s = 1024
-    top, bottom = (67, 56, 202), (124, 58, 237)
-    grad = Image.new("RGB", (1, s))
-    for y in range(s):
-        t = y / (s - 1)
-        grad.putpixel((0, y), tuple(int(top[i] + (bottom[i] - top[i]) * t) for i in range(3)))
-    base = grad.resize((s, s), Image.BICUBIC).convert("RGBA")
+    img = brand_gradient(s, s).convert("RGBA")
 
+    # Soft warm glows, matching the glassy top-left light of the master artwork.
     glow = Image.new("RGBA", (s, s), (0, 0, 0, 0))
     gd = ImageDraw.Draw(glow)
-    gd.ellipse((-140, 520, 520, 1180), fill=(255, 122, 89, 70))
-    gd.ellipse((560, -220, 1240, 460), fill=(255, 255, 255, 38))
-    glow = glow.filter(ImageFilter.GaussianBlur(90))
-    img = Image.alpha_composite(base, glow)
+    gd.ellipse((-260, -300, 760, 620), fill=(255, 255, 255, 48))
+    gd.ellipse((560, 520, 1280, 1260), fill=(160, 20, 0, 42))
+    glow = glow.filter(ImageFilter.GaussianBlur(110))
+    img = Image.alpha_composite(img, glow)
+
+    # Soft drop shadow under the white monogram.
+    shadow = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    sd = ImageDraw.Draw(shadow)
+
+    def p(x, y):
+        return (int(x * s), int(y * s))
+
+    def line(draw, pts, width, fill):
+        stroke_round(draw, [(int(x * s), int(y * s)) for x, y in pts], int(width * s), fill)
+
+    lw = 0.082
+    shadow_ink = (110, 18, 0, 70)
+    line(sd, [(0.31, 0.36), (0.31, 0.74)], lw, shadow_ink)
+    line(sd, [(0.31, 0.58), (0.47, 0.58)], lw, shadow_ink)
+    line(sd, [(0.47, 0.74), (0.47, 0.37), (0.585, 0.57), (0.70, 0.37), (0.70, 0.74)], lw, shadow_ink)
+    line(sd, [(0.31, 0.48), (0.21, 0.48)], lw * 0.72, shadow_ink)
+    line(sd, [(0.70, 0.60), (0.80, 0.60)], lw * 0.72, shadow_ink)
+    line(sd, [(0.47, 0.37), (0.40, 0.28)], lw * 0.72, shadow_ink)
+    line(sd, [(0.70, 0.37), (0.76, 0.28)], lw * 0.72, shadow_ink)
+    for cx, cy, r in [(0.195, 0.48, 0.040), (0.815, 0.60, 0.040), (0.385, 0.27, 0.040), (0.775, 0.27, 0.040)]:
+        sd.ellipse((int((cx - r) * s), int((cy - r + 0.012) * s), int((cx + r) * s), int((cy + r + 0.012) * s)), fill=shadow_ink)
+    shadow = shadow.filter(ImageFilter.GaussianBlur(12))
+    img = Image.alpha_composite(img, shadow)
     d = ImageDraw.Draw(img)
 
     white = (255, 255, 255, 255)
-    indigo = (91, 75, 232, 255)
-    coral = (255, 122, 89, 255)
-    # speech bubble + tail
-    d.rounded_rectangle((176, 214, 848, 726), radius=168, fill=white)
-    d.polygon([(286, 690), (286, 842), (438, 704)], fill=white)
-    # "H" built from two nodes joined by a bar
-    d.rounded_rectangle((352, 356, 420, 584), radius=34, fill=indigo)
-    d.rounded_rectangle((604, 356, 672, 584), radius=34, fill=indigo)
-    d.rounded_rectangle((352, 436, 672, 504), radius=34, fill=indigo)
-    # coral accent dot
-    d.ellipse((724, 214, 828, 318), fill=coral)
+    # "HM" monogram: H stem/crossbar on the left, M peaks on the right, with mind-map branch nodes.
+    line(d, [(0.31, 0.36), (0.31, 0.74)], lw, white)
+    line(d, [(0.31, 0.58), (0.47, 0.58)], lw, white)
+    line(d, [(0.47, 0.74), (0.47, 0.37), (0.585, 0.57), (0.70, 0.37), (0.70, 0.74)], lw, white)
+    branch_w = lw * 0.72
+    line(d, [(0.31, 0.48), (0.21, 0.48)], branch_w, white)
+    line(d, [(0.70, 0.60), (0.80, 0.60)], branch_w, white)
+    line(d, [(0.47, 0.37), (0.40, 0.28)], branch_w, white)
+    line(d, [(0.70, 0.37), (0.76, 0.28)], branch_w, white)
+    node_r = 0.044
+    for cx, cy in [(0.195, 0.48), (0.815, 0.60), (0.385, 0.27), (0.775, 0.27)]:
+        d.ellipse((int((cx - node_r) * s), int((cy - node_r) * s), int((cx + node_r) * s), int((cy + node_r) * s)), fill=white)
+
+    # Glossy top-left sheen.
+    sheen = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    shd = ImageDraw.Draw(sheen)
+    shd.ellipse((-260, -420, 900, 420), fill=(255, 255, 255, 46))
+    sheen = sheen.filter(ImageFilter.GaussianBlur(55))
+    img = Image.alpha_composite(img, sheen)
 
     mask = Image.new("L", (s, s), 0)
     ImageDraw.Draw(mask).rounded_rectangle((0, 0, s - 1, s - 1), radius=int(s * 0.235), fill=255)
@@ -61,15 +122,43 @@ def procedural_master() -> Image.Image:
     return out
 
 
+def normalize_master(im: Image.Image) -> Image.Image:
+    """Crop a padded render to the colored icon bounds and normalize to 1024px."""
+    rgb = im.convert("RGB")
+    w, h = rgb.size
+    px = rgb.load()
+    xs, ys = [], []
+    step = max(1, min(w, h) // 512)
+    for y in range(0, h, step):
+        for x in range(0, w, step):
+            r, g, b = px[x, y]
+            if max(r, g, b) - min(r, g, b) > 55 and max(r, g, b) > 120:
+                xs.append(x)
+                ys.append(y)
+    if not xs:
+        return im.convert("RGBA").resize((1024, 1024), Image.LANCZOS)
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    side = max(x1 - x0, y1 - y0) + 8
+    cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
+    box = (max(0, cx - side // 2), max(0, cy - side // 2), min(w, cx + side // 2), min(h, cy + side // 2))
+    cropped = im.crop(box)
+    if cropped.width != cropped.height:
+        side = min(cropped.width, cropped.height)
+        left = (cropped.width - side) // 2
+        top = (cropped.height - side) // 2
+        cropped = cropped.crop((left, top, left + side, top + side))
+    return cropped.resize((1024, 1024), Image.LANCZOS).convert("RGBA")
+
+
 def load_master() -> Image.Image:
     png = os.path.join(ROOT, "design", "icon_master.png")
     if os.path.exists(png):
-        return Image.open(png).convert("RGBA")
+        return normalize_master(Image.open(png).convert("RGBA"))
     b64 = os.path.join(ROOT, "design", "icon_master.b64")
     if os.path.exists(b64):
         with open(b64, "r", encoding="ascii") as f:
             data = base64.b64decode("".join(f.read().split()))
-        return Image.open(io.BytesIO(data)).convert("RGBA")
+        return normalize_master(Image.open(io.BytesIO(data)).convert("RGBA"))
     print("master not found - drawing the procedural fallback brand mark")
     return procedural_master()
 
@@ -111,20 +200,14 @@ def make_banner(master: Image.Image, out_path: str):
         print("skip banner: no usable TrueType fonts on this machine")
         return
 
-    # vertical gradient
-    grad = Image.new("RGB", (1, H))
-    top, bottom = (67, 56, 202), (124, 58, 237)
-    for y in range(H):
-        t = y / (H - 1)
-        grad.putpixel((0, y), tuple(int(top[i] + (bottom[i] - top[i]) * t) for i in range(3)))
-    bg = grad.resize((W, H), Image.BICUBIC).convert("RGBA")
+    bg = brand_gradient(W, H).convert("RGBA")
 
     # soft decorative glows
     glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     gd = ImageDraw.Draw(glow)
-    gd.ellipse((1020, -170, 1620, 430), fill=(255, 255, 255, 26))
-    gd.ellipse((-130, 280, 250, 660), fill=(255, 122, 89, 70))
-    gd.ellipse((830, 240, 1010, 420), fill=(139, 92, 246, 90))
+    gd.ellipse((1020, -170, 1620, 430), fill=(255, 255, 255, 34))
+    gd.ellipse((-130, 280, 250, 660), fill=(255, 190, 120, 70))
+    gd.ellipse((830, 240, 1010, 420), fill=(255, 230, 200, 55))
     glow = glow.filter(ImageFilter.GaussianBlur(46))
     bg = Image.alpha_composite(bg, glow)
 
@@ -132,7 +215,7 @@ def make_banner(master: Image.Image, out_path: str):
     icon = shaped_icon(master, 264)
     shadow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     sd = ImageDraw.Draw(shadow)
-    sd.rounded_rectangle((84, 92, 84 + 264, 92 + 264), radius=62, fill=(15, 10, 60, 120))
+    sd.rounded_rectangle((84, 92, 84 + 264, 92 + 264), radius=62, fill=(110, 20, 5, 110))
     shadow = shadow.filter(ImageFilter.GaussianBlur(18))
     bg = Image.alpha_composite(bg, shadow)
     bg.alpha_composite(icon, (84, 80))
@@ -141,18 +224,18 @@ def make_banner(master: Image.Image, out_path: str):
     x0, base_y = 396, 200
     draw.text((x0, base_y), "Hello", font=bold, fill=(255, 255, 255, 255), anchor="ls")
     hello_w = draw.textlength("Hello", font=bold)
-    draw.text((x0 + hello_w + 2, base_y), "Mind", font=bold, fill=(199, 210, 254, 255), anchor="ls")
+    draw.text((x0 + hello_w + 2, base_y), "Mind", font=bold, fill=(255, 233, 204, 255), anchor="ls")
 
-    draw.text((x0 + 4, 252), "开源 · 离线 · 跨平台思维导图", font=cjk, fill=(240, 242, 255, 255))
+    draw.text((x0 + 4, 252), "开源 · 离线 · 跨平台思维导图", font=cjk, fill=(255, 246, 236, 255))
     if small is not None:
-        draw.text((x0 + 4, 312), "Windows  ·  Android  ·  Kotlin Multiplatform  ·  Apache-2.0", font=small, fill=(222, 226, 255, 255))
+        draw.text((x0 + 4, 312), "Windows  ·  Android  ·  Kotlin Multiplatform  ·  Apache-2.0", font=small, fill=(255, 228, 204, 255))
 
     # translucent pill with repo path (alpha-blended so the gradient shows through)
     if small is not None:
         pill = "github.com/looomix/HelloMind"
         tw = draw.textlength(pill, font=small)
         overlay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        ImageDraw.Draw(overlay).rounded_rectangle((x0, 352, x0 + tw + 36, 392), radius=20, fill=(255, 255, 255, 42))
+        ImageDraw.Draw(overlay).rounded_rectangle((x0, 352, x0 + tw + 36, 392), radius=20, fill=(255, 255, 255, 48))
         bg = Image.alpha_composite(bg, overlay)
         draw = ImageDraw.Draw(bg)
         draw.text((x0 + 18, 362), pill, font=small, fill=(255, 255, 255, 255))
@@ -186,6 +269,12 @@ def main():
         os.path.join(rdir, "icon.ico"),
         sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)],
     )
+
+    # Setup project mirrors the same brand icon so an installer build never uses a stale logo.
+    sdir = os.path.join(ROOT, "setup", "HelloMind.Setup", "Assets")
+    os.makedirs(sdir, exist_ok=True)
+    shutil.copyfile(os.path.join(rdir, "icon.ico"), os.path.join(sdir, "app.ico"))
+    shutil.copyfile(os.path.join(rdir, "icon.png"), os.path.join(sdir, "app.png"))
 
     # docs
     ddir = os.path.join(ROOT, "docs")

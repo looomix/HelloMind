@@ -10,7 +10,7 @@
       <Setter Property="Height" Value="34" />
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Foreground" Value="#6B6887" />
+      <Setter Property="Foreground" Value="#8C6A59" />
       <Setter Property="FontSize" Value="12" />
       <Setter Property="Padding" Value="0" />
       <Setter Property="CornerRadius" Value="6" />
@@ -19,8 +19,8 @@
       <Setter Property="Cursor" Value="Hand" />
     </Style>
     <Style Selector="Button.chrome:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#EFEDFB" />
-      <Setter Property="Foreground" Value="#1E1B3A" />
+      <Setter Property="Background" Value="#FFEDE3" />
+      <Setter Property="Foreground" Value="#2F1B12" />
     </Style>
     <Style Selector="Button.chrome.close:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="#E5484D" />
@@ -41,8 +41,8 @@
       <Setter Property="VerticalContentAlignment" Value="Center" />
       <Setter Property="Background">
         <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
-          <GradientStop Color="#5B4BE8" Offset="0" />
-          <GradientStop Color="#8B5CF6" Offset="1" />
+          <GradientStop Color="#FF5E2B" Offset="0" />
+          <GradientStop Color="#FF9A4D" Offset="1" />
         </LinearGradientBrush>
       </Setter>
     </Style>
@@ -58,14 +58,14 @@
     <Style Selector="Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background">
         <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
-          <GradientStop Color="#4338CA" Offset="0" />
+          <GradientStop Color="#E8371A" Offset="0" />
           <GradientStop Color="#7048D8" Offset="1" />
         </LinearGradientBrush>
       </Setter>
     </Style>
     <Style Selector="Button.primary:disabled /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#E7E3F5" />
-      <Setter Property="Foreground" Value="#A39FBE" />
+      <Setter Property="Background" Value="#F7E2D5" />
+      <Setter Property="Foreground" Value="#D8B7A7" />
       <Setter Property="Opacity" Value="1" />
     </Style>
 
@@ -75,23 +75,23 @@
       <Setter Property="Padding" Value="22,0" />
       <Setter Property="CornerRadius" Value="10" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="BorderBrush" Value="#E7E3F5" />
+      <Setter Property="BorderBrush" Value="#F7E2D5" />
       <Setter Property="Background" Value="#FFFFFF" />
-      <Setter Property="Foreground" Value="#2D2A4A" />
+      <Setter Property="Foreground" Value="#4A2A1E" />
       <Setter Property="FontSize" Value="13.5" />
       <Setter Property="Cursor" Value="Hand" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
     <Style Selector="Button.secondary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#F6F5FC" />
-      <Setter Property="BorderBrush" Value="#D8D2EF" />
-      <Setter Property="Foreground" Value="#1E1B3A" />
+      <Setter Property="Background" Value="#FFF8F3" />
+      <Setter Property="BorderBrush" Value="#F4D3C2" />
+      <Setter Property="Foreground" Value="#2F1B12" />
     </Style>
     <Style Selector="Button.secondary:disabled /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#F1EFF8" />
-      <Setter Property="Foreground" Value="#B0ACC8" />
-      <Setter Property="BorderBrush" Value="#ECE9F6" />
+      <Setter Property="Background" Value="#FFF4EC" />
+      <Setter Property="Foreground" Value="#C9A696" />
+      <Setter Property="BorderBrush" Value="#FCEAE0" />
       <Setter Property="Opacity" Value="1" />
     </Style>
 
@@ -99,40 +99,40 @@
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="Padding" Value="8,6" />
-      <Setter Property="Foreground" Value="#5B4BE8" />
+      <Setter Property="Foreground" Value="#FF5E2B" />
       <Setter Property="FontSize" Value="13" />
       <Setter Property="Cursor" Value="Hand" />
       <Setter Property="CornerRadius" Value="6" />
     </Style>
     <Style Selector="Button.link:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-      <Setter Property="Background" Value="#EFEDFB" />
-      <Setter Property="Foreground" Value="#4338CA" />
+      <Setter Property="Background" Value="#FFEDE3" />
+      <Setter Property="Foreground" Value="#E8371A" />
     </Style>
     <Style Selector="Button.link:disabled /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="#B0ACC8" />
+      <Setter Property="Foreground" Value="#C9A696" />
       <Setter Property="Opacity" Value="1" />
     </Style>
 
     <Style Selector="CheckBox">
-      <Setter Property="Foreground" Value="#2D2A4A" />
+      <Setter Property="Foreground" Value="#4A2A1E" />
       <Setter Property="FontSize" Value="13" />
       <Setter Property="Cursor" Value="Hand" />
       <Setter Property="MinHeight" Value="28" />
     </Style>
     <Style Selector="CheckBox:checked /template/ Border#NormalRectangle">
-      <Setter Property="Background" Value="#5B4BE8" />
-      <Setter Property="BorderBrush" Value="#5B4BE8" />
+      <Setter Property="Background" Value="#FF5E2B" />
+      <Setter Property="BorderBrush" Value="#FF5E2B" />
     </Style>
     <Style Selector="CheckBox:checked:pointerover /template/ Border#NormalRectangle">
-      <Setter Property="Background" Value="#4338CA" />
-      <Setter Property="BorderBrush" Value="#4338CA" />
+      <Setter Property="Background" Value="#E8371A" />
+      <Setter Property="BorderBrush" Value="#E8371A" />
     </Style>
 
     <Style Selector="ToolTip">
       <Setter Property="Background" Value="#FFFFFF" />
-      <Setter Property="Foreground" Value="#1E1B3A" />
-      <Setter Property="BorderBrush" Value="#E7E3F5" />
+      <Setter Property="Foreground" Value="#2F1B12" />
+      <Setter Property="BorderBrush" Value="#F7E2D5" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="6" />
       <Setter Property="FontSize" Value="12" />
